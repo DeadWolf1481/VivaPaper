@@ -209,7 +209,7 @@ namespace VivaPaper
         public Dictionary<string, string> Ekranlar = new Dictionary<string, string>(); // ekran adı -> kitaplık kimliği
         public bool OyundaDur = true, KapaliykenDur = true, PildeDur = false, TepsiSoylendi = false;
         public int Kare = 30;
-        public string Dil = ""; // boş: Windows'a göre
+        public string Dil = ""; // boş: seçilmedi, İngilizce
 
         // Ayarlar ve indirilenler kullanıcı klasöründe durur ki indirilen exe nereye konursa konsun etrafına dosya saçılmasın.
         // Exe'nin yanında ayarlar.json varsa (taşınabilir kullanım) her şey orada kalır.
@@ -386,7 +386,13 @@ namespace VivaPaper
 
         public static void Log(Exception e)
         {
-            try { File.AppendAllText(Path.Combine(Config.Folder, "hata.log"), DateTime.Now + " " + e + Environment.NewLine); }
+            string path = Path.Combine(Config.Folder, "hata.log");
+            try
+            {
+                var f = new FileInfo(path);
+                if (f.Exists && f.Length > 512 * 1024) f.Delete(); // sonsuza dek büyümesin
+                File.AppendAllText(path, DateTime.Now + " " + e + Environment.NewLine);
+            }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
         }

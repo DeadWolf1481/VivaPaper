@@ -1,54 +1,54 @@
 # VivaPaper
 
-Windows için ücretsiz, hafif, hareketli duvar kağıdı programı. Oyun açılınca kendiliğinden durur.
+Free, lightweight live wallpaper app for Windows. It pauses by itself when you open a game.
 
-[English](README.en.md)
+[Türkçe](README.tr.md)
 
-![VivaPaper penceresi](ekran.png)
+![VivaPaper window](screenshot.png)
 
-## İndir
+## Download
 
-1. [Son sürümün sayfasından](https://github.com/DeadWolf1481/VivaPaper/releases/latest) `VivaPaper.exe` dosyasını indir.
-2. Çift tıkla. Kurulum yok, yönetici izni istemez.
+1. Get `VivaPaper.exe` from the [latest release](https://github.com/DeadWolf1481/VivaPaper/releases/latest).
+2. Double-click it. There is no installer and it doesn't ask for admin rights.
 
-**"Windows kişisel bilgisayarınızı korudu" uyarısı çıkarsa:** program henüz dijital olarak imzalı değil, Windows bu yüzden tanımadığını söylüyor. Buradan indirdiysen **Ek bilgi**, sonra **Yine de çalıştır**'a bas. Başka sitelerden indirme. Windows 11'de **Akıllı Uygulama Denetimi** açıksa imzasız program hiç açılmayabilir.
+**If you see "Windows protected your PC":** the app isn't digitally signed yet, so Windows says it doesn't recognize it. If you downloaded it from here, click **More info**, then **Run anyway**. Don't download it from other sites. If **Smart App Control** is on in Windows 11, unsigned apps may not open at all.
 
-Windows 10 ve 11, 64 bit içindir. Şimdiye kadar yalnızca Windows 11'de denendi.
+For 64-bit Windows 10 and 11. So far it has only been tested on Windows 11.
 
-## Neler var
+## Features
 
-- **Resimler:** Popüler, oyunlar, anime, arabalar, filmler, doğa ve daha fazlası, 90'dan çok kategori. Beğendiğine tıkla, "Evet" dersen iner ve arka plan olur.
-- **Hareketli videolar:** Kategorilere ayrılmış. Tıklayınca MotionBGs tarayıcında açılır. Videoyu oradan indirince VivaPaper fark eder ve arka plan yapar.
-- **Temalar:** Ekran kartında canlı çizilen 9 özgün tema. İndirme gerektirmez.
-- **Kendi dosyaların:** Fotoğraf, GIF ya da videoyu pencereye sürükle.
-- **İndirilenler:** İnen her şey tek yerde. Oradan yeniden seçebilir ya da silebilirsin.
-- Her ekrana ayrı arka plan. Fotoğrafa hareket, kar, yağmur ya da kor ekleme, yoğunluğunu ayarlama.
-- Türkçe ve İngilizce.
+- **Images:** Popular, games, anime, cars, movies, nature and more, over 90 categories. Click one you like, say "Yes", and it downloads and becomes your wallpaper.
+- **Live videos:** Sorted into categories. Click one and MotionBGs opens in your browser. When you download a video there, VivaPaper notices it and sets it as your wallpaper.
+- **Themes:** 9 original themes drawn live on your graphics card. Nothing to download.
+- **Your own files:** drag a photo, GIF or video into the window.
+- **Downloads:** everything you downloaded in one place, to pick again or delete.
+- A different wallpaper on each screen. Add motion, snow, rain or embers to photos and set how heavy they are.
+- Opens in English. You can switch to Turkish at the bottom right.
 
-## Kaldırma
+## Uninstall
 
-Saatin yanındaki simgeye sağ tıkla, **Çıkış**'ı seç, `VivaPaper.exe`'yi sil. "Windows açılınca başlat" açıksa önce onu kapat. Ayarlar ve indirilenler `%LOCALAPPDATA%\VivaPaper` klasöründedir, onu da silebilirsin.
+Right-click the icon next to the clock, choose **Quit** and delete `VivaPaper.exe`. If "Start with Windows" is on, turn it off first. Settings and downloads are in `%LOCALAPPDATA%\VivaPaper`, which you can delete too.
 
-`VivaPaper.exe`'nin yanına içinde `{}` yazan bir `ayarlar.json` koyarsan her şey o klasörde kalır, USB bellekte taşıyabilirsin.
+If you put an `ayarlar.json` containing `{}` next to `VivaPaper.exe`, everything stays in that folder, so you can carry it on a USB stick.
 
-## Gizlilik
+## Privacy
 
-Üyelik, reklam ve kullanım takibi yok. Program yalnızca **Resimler** bölümünde wallhaven.cc'ye bağlanır: arama kelimen gider, görseller gelir.
+No account, ads or usage tracking. The app only connects to wallhaven.cc, in the **Images** section: your search word goes out, images come back.
 
-## Görsellerin sahibi
+## Who owns the wallpapers
 
-Bu depoda ve programın içinde başkasına ait görsel yoktur. Wallhaven ve MotionBGs'teki görseller sahiplerine aittir ve kişisel kullanım içindir, yeniden dağıtma. VivaPaper'ın bu sitelerle, Wallpaper Engine ile ve adı geçen oyun ve animelerle bağlantısı yoktur.
+This repository and the app contain no one else's artwork. Images on Wallhaven and MotionBGs belong to their owners and are for personal use, so don't redistribute them. VivaPaper isn't affiliated with these sites, Wallpaper Engine, or the games and anime mentioned.
 
-## Kaynaktan derleme
+## Build from source
 
-Ek kurulum gerekmez, Windows'un içindeki derleyici kullanılır:
+Nothing to install, it uses the compiler that comes with Windows:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File kaynak\derle.ps1
 ```
 
-Yeni dil eklemek için `kaynak\Lang.cs` dosyasına bak.
+To add a language, see `kaynak\Lang.cs`.
 
-## Lisans
+## License
 
 [MIT](LICENSE)

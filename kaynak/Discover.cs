@@ -144,6 +144,7 @@ namespace VivaPaper
         static HttpClient MakeClient()
         {
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+            ServicePointManager.DefaultConnectionLimit = 8; // .NET'in olağan sınırı 2, küçük resimler sırada bekliyordu
             var c = new HttpClient();
             c.Timeout = Timeout.InfiniteTimeSpan; // süre sınırı her istekte ayrı veriliyor
             c.DefaultRequestHeaders.UserAgent.ParseAdd("VivaPaper/0.5");

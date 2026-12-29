@@ -270,12 +270,13 @@ namespace VivaPaper
         /// <summary>
         /// Kareyi her "interval" ekran yenilemesinde bir gösterir. Oyuncuların çoğu sürücüden dikey eşitlemeyi kapatır; o zaman
         /// Present hiç beklemez ve saniyede binden fazla kare çizilir. Bu yüzden kalan süre burada ayrıca uyunur.
+        /// Windows en çok 4 yenileme bekletebildiği için 120 Hz'ten hızlı ekranlarda sürenin tamamı burada beklenir.
         /// </summary>
         public int Present(int interval, int refresh)
         {
-            int hr = present(chain, (uint)interval, 0);
+            int hr = present(chain, interval > 4 ? 1 : (uint)interval, 0);
             double left = (double)interval / refresh - clock.Elapsed.TotalSeconds;
-            if (left > .4 * interval / refresh)
+            if (left > (interval > 4 ? 0 : .4 * interval / refresh))
             {
                 long due = -(long)(left * 1e7);
                 if (timer != IntPtr.Zero && SetWaitableTimer(timer, ref due, 0, IntPtr.Zero, IntPtr.Zero, false)) WaitForSingleObject(timer, 500);

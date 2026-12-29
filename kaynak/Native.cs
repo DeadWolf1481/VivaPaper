@@ -90,6 +90,17 @@ namespace VivaPaper
             return hz > 1 ? hz : 60;
         }
 
+        [DllImport("psapi.dll")] static extern bool EmptyWorkingSet(IntPtr process);
+
+        /// <summary>Oyun başladı: boşta kalan belleği hemen Windows'a geri ver.</summary>
+        public static void GiveBackMemory()
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            EmptyWorkingSet(new IntPtr(-1));
+        }
+
         public static bool OnBattery { get { var s = new byte[12]; return GetSystemPowerStatus(s) && s[0] == 0; } }
 
         public static string ClassOf(IntPtr h)

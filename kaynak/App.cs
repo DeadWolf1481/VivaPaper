@@ -11,7 +11,7 @@ using System.Windows.Threading;
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("VivaPaper")]
 [assembly: AssemblyProduct("VivaPaper")]
-[assembly: AssemblyVersion("0.5.3.0")]
+[assembly: AssemblyVersion("0.5.5.0")]
 
 namespace VivaPaper
 {
@@ -76,6 +76,7 @@ namespace VivaPaper
             Dispatcher d = Dispatcher.CurrentDispatcher;
             d.UnhandledException += delegate(object s, DispatcherUnhandledExceptionEventArgs e) { Link.Log(e.Exception); e.Handled = true; };
             Config cfg = Config.Load();
+            if (cfg.Ekranlar.Count == 0) return; // Windows'la açıldı ama oynatacak bir şey yok; pencere gerekince yeniden başlatır
             using (var tray = new Tray())
             using (EventWaitHandle changed = Link.Event(Link.Changed), quit = Link.Event(Link.Quit))
             {

@@ -15,7 +15,8 @@ namespace VivaPaper
             public Player Player, Old;
             public double Position;
             public string Error;
-            public bool Playing, Shown;
+            public bool Playing, Worked; // Worked: bu arka plan en az bir kez göründü, yani dosya sağlam
+            public int Tries;
             public DateTime RetryAt;
         }
 
@@ -97,6 +98,8 @@ namespace VivaPaper
                 {
                     s.Item = item;
                     s.Position = 0;
+                    s.Worked = false;
+                    s.Tries = 0;
                     if (fullscreenSince == null || s.Player != null) Load(s);
                 }
             }
@@ -110,26 +113,35 @@ namespace VivaPaper
             s.Old = s.Player;
             s.Player = null;
             s.Error = null;
-            s.Playing = s.Shown = false;
+            s.Playing = false;
             try
             {
                 if (s.Item.Tur != "tema" && !File.Exists(s.Item.TamYol)) throw new FileNotFoundException("Dosya bulunamadı. Taşınmış ya da silinmiş olabilir.");
                 Player p = s.Item.Tur == "video" ? (Player)new VideoPlayer(s.Item, s.Monitor, s.Position) : new ScenePlayer(s.Item, s.Monitor, s.Position);
-                p.Ready = delegate { s.Shown = true; if (s.Old != null) { s.Old.Dispose(); s.Old = null; } };
+                p.Ready = delegate { s.Worked = true; s.Tries = 0; if (s.Old != null) { s.Old.Dispose(); s.Old = null; } };
                 p.Failed = delegate(string why)
                 {
                     if (s.Player != p) return;
-                    bool worked = s.Shown;
-                    Unload(s);
-                    // Az önce oynuyorduysa dosya sağlamdır; ekran kartı sıfırlanmış olabilir, vazgeçme, yeniden dene
-                    if (worked) s.RetryAt = DateTime.UtcNow.AddSeconds(3);
-                    else s.Error = why;
+                    Fail(s, why, false);
                     Tick();
                 };
                 s.Player = p;
             }
-            catch (FileNotFoundException e) { Unload(s); s.Error = e.Message; }
-            catch (Exception e) { Link.Log(e); Unload(s); s.Error = "Bu dosya açılamadı."; }
+            catch (FileNotFoundException e) { Fail(s, e.Message, true); }
+            catch (Exception e) { if (s.Tries == 0) Link.Log(e); Fail(s, "Bu dosya açılamadı.", e is InvalidOperationException); }
+        }
+
+        /// <summary>
+        /// Daha önce göründüyse dosya sağlamdır, ekran kartı sürücüsü güncelleniyor olabilir. Dosya yoksa takılı olmayan bir diskte,
+        /// masaüstü yoksa Windows yeni açılıyor olabilir. Bunlarda vazgeçilmez, giderek seyrelerek (en çok dakikada bir) yeniden denenir.
+        /// </summary>
+        void Fail(Slot s, string why, bool passing)
+        {
+            Unload(s);
+            bool again = passing || s.Worked;
+            s.RetryAt = again ? DateTime.UtcNow.AddSeconds(Math.Min(60, 3 << Math.Min(s.Tries, 5))) : DateTime.MaxValue;
+            s.Error = s.Worked && !passing && s.Tries < 3 ? null : why;
+            s.Tries++;
         }
 
         void Unload(Slot s)
@@ -155,7 +167,7 @@ namespace VivaPaper
             bool longGame = game && DateTime.UtcNow - fullscreenSince.Value > TimeSpan.FromSeconds(4);
 
             var status = new Dictionary<string, string>();
-            bool playing = false;
+            bool playing = false, freed = false;
             foreach (KeyValuePair<string, Slot> kv in slots)
             {
                 Slot s = kv.Value;
@@ -167,11 +179,11 @@ namespace VivaPaper
                     : null;
 
                 // Oyunun olmadığı ekranda son kare durur; kapatılsa oraya Windows'un kendi resmi gelirdi
-                if (longGame && seen.Full.Contains(kv.Key)) { if (s.Player != null) Unload(s); }
-                else if (s.Error == null && (s.Player == null || !s.Player.Alive))
+                if (longGame && seen.Full.Contains(kv.Key)) { if (s.Player != null) { Unload(s); freed = true; } }
+                else if (s.Player == null || !s.Player.Alive)
                 {
-                    // Oyundan dönüldü ya da Windows Gezgini yeniden başladı
-                    if (s.Player != null) Unload(s);
+                    // Oyundan dönüldü, Windows Gezgini yeniden başladı ya da yeniden deneme zamanı geldi
+                    if (s.Player != null) { Unload(s); s.RetryAt = DateTime.MinValue; }
                     if (DateTime.UtcNow >= s.RetryAt && Native.FindWindow("Progman", null) != IntPtr.Zero) Load(s);
                 }
 
@@ -181,8 +193,9 @@ namespace VivaPaper
                     if (s.Playing) s.Player.Play(); else s.Player.Pause();
                 }
                 playing |= s.Playing;
-                status[kv.Key] = s.Error ?? stop ?? "Oynuyor";
+                status[kv.Key] = s.Error ?? stop ?? (s.Player == null ? "Hazırlanıyor" : "Oynuyor");
             }
+            if (freed) Native.GiveBackMemory();
 
             // Resim oynarken sık bak: Windows'un yeni resmi bir an bile göze çarpmasın. Dururken yarım saniyede bir yeter
             guard.IsEnabled = playing;

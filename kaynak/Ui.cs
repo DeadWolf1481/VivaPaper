@@ -33,6 +33,8 @@ namespace VivaPaper
             public Item Item;
             public WebItem Web;
             public Theme Theme;
+            public byte[] Jpeg; // Keşfet'in küçük resmi, sıkıştırılmış hâliyle
+            public bool Opening;
         }
 
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
@@ -134,6 +136,7 @@ namespace VivaPaper
                 if (files != null) AddFiles(files);
             };
             Get<ScrollViewer>("Scroll").SizeChanged += delegate { Arrange(); };
+            Get<ScrollViewer>("Scroll").ScrollChanged += delegate { ShowNear(); };
 
             Bind("OptGame", cfg.OyundaDur, delegate(bool v) { cfg.OyundaDur = v; });
             Bind("OptCovered", cfg.KapaliykenDur, delegate(bool v) { cfg.KapaliykenDur = v; });
@@ -141,7 +144,7 @@ namespace VivaPaper
             if (StartsWithWindows) StartsWithWindows = true; // exe başka klasöre taşındıysa kayıttaki yol da yenilensin
             Bind("OptStartup", StartsWithWindows, delegate(bool v) { StartsWithWindows = v; });
 
-            Choice(Get<StackPanel>("LangBox"), "Dil / Language", Lang.Now, delegate(string v)
+            Choice(Get<StackPanel>("LangBox"), "Language / Dil", Lang.Now, delegate(string v)
             {
                 cfg.Dil = v;
                 Lang.Set(v);
@@ -453,14 +456,53 @@ namespace VivaPaper
             foreach (Tile t in tiles) t.Picture.Height = (w / n - 16) * 9 / 16;
         }
 
+        /// <summary>Kaydırdıkça açık resimler bellekte birikmesin: yalnızca görünen kutularla birer ekran üst ve altındakiler açık tutulur.</summary>
+        void ShowNear()
+        {
+            var view = Get<ScrollViewer>("Scroll");
+            var grid = Get<UniformGrid>("Tiles");
+            if (tiles.Count == 0 || grid.Columns == 0 || grid.ActualHeight <= 0 || view.ViewportHeight <= 0) return;
+            double row = grid.ActualHeight / ((tiles.Count + grid.Columns - 1) / grid.Columns), top = -grid.TranslatePoint(new Point(), view).Y;
+            for (int i = 0; i < tiles.Count; i++)
+            {
+                Tile t = tiles[i];
+                if (t.Jpeg == null) continue;
+                double y = i / grid.Columns * row;
+                bool near = y + row > top - view.ViewportHeight && y < top + 2 * view.ViewportHeight, open = t.Picture.Background is ImageBrush;
+                if (near && !open && !t.Opening) OpenPicture(t);
+                else if (!near && open) { t.Picture.Background = Res("Raised"); closed++; }
+            }
+            // Bırakılan resimlerin belleği ancak çöp toplanınca geri döner; kaydırmayı durdurmadan arada bir toplat
+            if (closed < 60) return;
+            closed = 0;
+            GC.Collect(2, GCCollectionMode.Forced, false);
+        }
+
+        int closed;
+
+        async void OpenPicture(Tile t)
+        {
+            t.Opening = true;
+            try
+            {
+                BitmapSource b = await Task.Run(delegate { return Discover.ToImage(t.Jpeg); });
+                t.Picture.Background = new ImageBrush(b) { Stretch = Stretch.UniformToFill };
+            }
+            catch (Exception) { t.Jpeg = null; /* bozuk resim; kutu boş renkle kalır */ }
+            finally { t.Opening = false; }
+        }
+
         void MarkTiles()
         {
             Item now = Current;
+            HashSet<string> onDisk = null;
             foreach (Tile t in tiles)
             {
                 Item i = t.Item ?? (t.Theme != null ? cfg.Find("tema-" + t.Theme.Id) : Owned(t.Web));
                 t.Picture.BorderBrush = i != null && now != null && i.Id == now.Id ? Res("Accent") : Brushes.Transparent;
-                if (t.Web != null && !downloading.ContainsKey(t.Web.Page)) t.Sub.Text = i != null || OnDisk(t.Web) != null ? T("İndirildi") : Describe(t.Web);
+                if (t.Web == null || downloading.ContainsKey(t.Web.Page)) continue;
+                onDisk = onDisk ?? DownloadedIds();
+                t.Sub.Text = i != null || onDisk.Contains(t.Web.Id) ? T("İndirildi") : Describe(t.Web);
             }
         }
 
@@ -887,6 +929,19 @@ namespace VivaPaper
             return null;
         }
 
+        /// <summary>İndirilen dosyaların adı "başlık kimlik.uzantı" biçimindedir; klasöre her kutu için ayrı ayrı bakılmasın.</summary>
+        static HashSet<string> DownloadedIds()
+        {
+            var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (!Directory.Exists(Config.Downloads)) return ids;
+            foreach (string f in Directory.GetFiles(Config.Downloads))
+            {
+                string name = Path.GetFileNameWithoutExtension(f);
+                if (Item.KindOf(f) != null && name.Contains(" ")) ids.Add(name.Substring(name.LastIndexOf(' ') + 1));
+            }
+            return ids;
+        }
+
         void AddWeb(WebItem w, CancellationToken stop)
         {
             Tile t = null;
@@ -901,7 +956,9 @@ namespace VivaPaper
             try
             {
                 byte[] b = await Discover.ThumbBytes(t.Web, stop);
-                if (b != null && !stop.IsCancellationRequested) t.Picture.Background = new ImageBrush(Discover.ToImage(b)) { Stretch = Stretch.UniformToFill };
+                if (b == null || stop.IsCancellationRequested) return;
+                t.Jpeg = b;
+                ShowNear();
             }
             catch (Exception) { /* küçük resim gelmezse kutu boş renkle kalır, indirme yine çalışır */ }
         }

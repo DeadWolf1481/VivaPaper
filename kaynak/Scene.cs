@@ -133,7 +133,7 @@ namespace VivaPaper
                         redraw = false;
                         r.WaitTurn();
                         r.Draw(ref a);
-                        int hr = r.Present(Math.Max(1, Math.Min(4, (int)Math.Round((double)refresh / Fps))), refresh);
+                        int hr = r.Present(Math.Max(1, (int)Math.Round((double)refresh / Fps)), refresh);
                         if (hr == Renderer.Occluded) Thread.Sleep(100);
                         else Com.Check(hr);
 
@@ -159,7 +159,7 @@ namespace VivaPaper
         {
             quit = true;
             wake.Set();
-            thread.Join(3000);
+            if (thread.Join(3000)) wake.Dispose();
             if (Window != null) Window.Dispose();
         }
     }

@@ -264,6 +264,7 @@ float4 kutup(float4 sp : SV_Position) : SV_Target
         float x = q.x * (.75 + .22 * k) + k * 3.7 + M.x * .03 * (k + 1), t = T * .045 * (1 + k * .25);
         float wob = fbm(float2(x * .75 + t, k * 5.1 + t * .7), 3) - .44;
         float y = h - (.42 + k * .13 + wob * .95);
+        [branch] if (y <= -.26) continue; // perdenin alti bos
         float ray = vn(float2(x * 9 + wob * 14 + t * 5, k * 9)) * .6 + vn(float2(x * 27 + wob * 30 - t * 7, 3 + k)) * .4;
         float i = ss(-.26, .06, y) * exp(-max(y, 0) * (2.3 + k * .5)) * (.22 + 1.6 * ray * ray) * ss(.15, .75, vn(float2(x * .8 - t * 2, k + 20)));
         float3 col = lerp(float3(.10, 1, .48), float3(.45, .18, 1), ss(.05, .60, y));
@@ -271,7 +272,7 @@ float4 kutup(float4 sp : SV_Position) : SV_Target
     }
     c += stars(q * 14, .34) * (1 - saturate(dot(au, .5))) * ss(.12, .5, h) + stars(q * 27 + 9, .2) * .4 * ss(.12, .5, h);
     c += au;
-    [unroll] for (int m = 0; m < 3; m++)
+    [branch] if (h < .56) [unroll] for (int m = 0; m < 3; m++) // en yuksek dag .53
     {
         float x = q.x * (.9 + m * .5) + m * 11.3 + M.x * -.02 * (m + 1);
         float top = (.34 - m * .105) * (.35 + 1.25 * ridge(x * .8, 5 + m * 3.)), t = h - top;
@@ -428,12 +429,11 @@ float4 siber(float4 sp : SV_Position) : SV_Target
     }
     float h = q.y - hz;
     float3 fog = lerp(float3(.52, .10, .42), float3(.05, .16, .30), ss(0, 1.15, h));
-    float3 c = lerp(fog, float3(.012, .02, .07), ss(.45, 1.7, h));
-    float cl = fbm(q * float2(1.1, 2.2) + float2(T * .02, 4), 4);
-    c += float3(.36, .07, .32) * ss(.45, .85, cl) * ss(1.7, .5, h) * .5;
-
-    [unroll] for (int k = 0; k < 5; k++)
+    float3 c = 0;
+    float open = 1; // onden arkaya: onunde bina olan hicbir sey hesaplanmaz
+    [loop] for (int n = 0; n < 5 && open > 0; n++)
     {
+        int k = 4 - n;
         float z = 7.2 - k * 1.25, near = k / 4.;
         float x = q.x * z + k * 13.7 + M.x * -.12 * (k + 1) + T * .012 * (k + 1), id = floor(x), f = frac(x);
         float r = h11(id + k * 57.3), r2 = h11(id * 1.7 + k * 9.1);
@@ -441,6 +441,11 @@ float4 siber(float4 sp : SV_Position) : SV_Target
         float gap = .05 + .16 * r2, step2 = top * (.80 + .15 * r2), wide = f > gap && f < 1 - gap, slim = f > gap + .16 && f < .84 - gap;
         float in1 = (wide && h < step2) || (slim && h < top) ? 1 : 0;
         float ant = step(abs(f - .5), .012 * z * .35) * step(h, top + .10 * r2 + .04) * step(.5, r2);
+        float haze = (.30 - .045 * k) * exp(-h * (1.5 + k * .4));
+        c += open * haze * fog * 1.05;
+        open *= 1 - haze;
+        c += open * float3(1, .1, .1) * exp(-length(float2((f - .5) / z * 1.0, h - top - .10 * r2 - .04)) * 90) * step(.5, r2) * (.5 + .5 * sin(T * 1.6 + r * 9)) * 1.4;
+        [branch] if (in1 + ant <= 0) continue;
         float3 body = lerp(fog * .75, float3(.012, .014, .045), .35 + .65 * near) * (.75 + .5 * ss(top, 0, h));
         float wd = 1 + .9 * near;
         float2 wv = float2((f - gap) * floor((6 + r * 5) * wd), h * z * 5.2 * wd), wi = floor(wv), wf = frac(wv);
@@ -455,13 +460,18 @@ float4 siber(float4 sp : SV_Position) : SV_Target
         float3 sc = h11(id + 5.5) < .5 ? float3(1, .12, .62) : float3(.10, 1, .92);
         float fl = .85 + .15 * step(.08, frac(T * .7 + r * 9)) ;
         body += sc * sg * fl * (ss(.012, -.004, abs(sd)) * 1.5 + .28 * exp(-max(sd, 0) * 16) + ss(.0, -.01, sd) * step(.45, h21(floor(sb * float2(60, 26)) + id)) * .8);
-        c = lerp(c, body, saturate(in1 + ant));
-        c += float3(1, .1, .1) * exp(-length(float2((f - .5) / z * 1.0, h - top - .10 * r2 - .04)) * 90) * step(.5, r2) * (.5 + .5 * sin(T * 1.6 + r * 9)) * 1.4;
-        c = lerp(c, fog * 1.05, (.30 - .045 * k) * exp(-h * (1.5 + k * .4)));
+        c += open * body;
+        open = 0;
+    }
+    [branch] if (open > 0)
+    {
+        float cl = fbm(q * float2(1.1, 2.2) + float2(T * .02, 4), 4);
+        c += open * (lerp(fog, float3(.012, .02, .07), ss(.45, 1.7, h)) + float3(.36, .07, .32) * ss(.45, .85, cl) * ss(1.7, .5, h) * .5);
     }
     [unroll] for (int m = 0; m < 5; m++) // ucan araclar
     {
         float dir = m % 2 ? 1 : -1, y = .48 + m * .14, sz = .010 - m * .0012;
+        [branch] if (abs(h - y) > .115) continue;
         float cx = frac(q.x * .28 * (1 + m * .2) * dir - T * (.035 + .008 * m) + m * .37) - .5;
         float2 e = float2(cx / (.28 * (1 + m * .2)), h - y - .015 * sin(T * .4 + m * 2));
         float3 lc = dir > 0 ? float3(1, .32, .25) : float3(.65, .9, 1);

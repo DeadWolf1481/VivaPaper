@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Globalization;
 
 namespace VivaPaper
 {
@@ -9,7 +8,7 @@ namespace VivaPaper
     /// </summary>
     public static class Lang
     {
-        public static readonly string[] All = { "tr", "Türkçe", "en", "English" };
+        public static readonly string[] All = { "en", "English", "tr", "Türkçe" };
 
         static readonly Dictionary<string, string> en = new Dictionary<string, string>
         {
@@ -105,14 +104,10 @@ namespace VivaPaper
 
         static readonly Dictionary<string, Dictionary<string, string>> tables = new Dictionary<string, Dictionary<string, string>> { { "en", en } };
 
-        public static string Now = "tr";
+        public static string Now = "en";
 
-        /// <summary>Seçim yapılmadıysa: Windows'un dili ya da bölgesi Türkçeyse Türkçe, değilse İngilizce.</summary>
-        public static void Set(string chosen)
-        {
-            bool turkish = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "tr" || CultureInfo.CurrentCulture.TwoLetterISOLanguageName == "tr";
-            Now = chosen == "tr" || tables.ContainsKey(chosen) ? chosen : turkish ? "tr" : "en";
-        }
+        /// <summary>Seçim yapılmadıysa İngilizce açılır.</summary>
+        public static void Set(string chosen) { Now = chosen == "tr" || tables.ContainsKey(chosen) ? chosen : "en"; }
 
         public static string T(string turkish)
         {
