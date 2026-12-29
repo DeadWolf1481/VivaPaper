@@ -1,0 +1,7 @@
+# Kullanıcının kendi dosyaları ve başkalarına ait görseller depoya girmesin
+Indirilenler/
+ayarlar.json*
+hata.log
+
+# Derlenen program Releases bölümüne yüklenir
+*.exe
