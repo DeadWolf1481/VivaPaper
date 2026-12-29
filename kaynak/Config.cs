@@ -207,7 +207,7 @@ namespace VivaPaper
     {
         public List<Item> Kitaplik = new List<Item>();
         public Dictionary<string, string> Ekranlar = new Dictionary<string, string>(); // ekran adı -> kitaplık kimliği
-        public bool OyundaDur = true, KapaliykenDur = true, PildeDur = false, TepsiSoylendi = false;
+        public bool OyundaDur = true, KapaliykenDur = true, PildeDur = false, TepsiSoylendi = false, SurumHaberi = true;
         public int Kare = 30;
         public string Dil = ""; // boş: seçilmedi, İngilizce
 
@@ -216,6 +216,7 @@ namespace VivaPaper
         static readonly string beside = AppDomain.CurrentDomain.BaseDirectory;
         public static readonly string Folder = File.Exists(Path.Combine(beside, "ayarlar.json")) ? beside
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VivaPaper") + Path.DirectorySeparatorChar;
+        public static bool Portable { get { return Folder == beside; } }
         public static string Downloads { get { return Path.Combine(Folder, "Indirilenler"); } }
         public static string FilePath { get { return Path.Combine(Folder, "ayarlar.json"); } }
 
@@ -249,7 +250,7 @@ namespace VivaPaper
             var c = new Config
             {
                 OyundaDur = Json.Flag(o, "OyundaDur", true), KapaliykenDur = Json.Flag(o, "KapaliykenDur", true),
-                PildeDur = Json.Flag(o, "PildeDur", false), TepsiSoylendi = Json.Flag(o, "TepsiSoylendi", false),
+                PildeDur = Json.Flag(o, "PildeDur", false), TepsiSoylendi = Json.Flag(o, "TepsiSoylendi", false), SurumHaberi = Json.Flag(o, "SurumHaberi", true),
                 Kare = Json.Num(o, "Kare", 30) > 45 ? 60 : 30, Dil = Json.Text(o, "Dil", "")
             };
             var d = new Item();
@@ -281,7 +282,7 @@ namespace VivaPaper
             return Json.Write(new Dictionary<string, object>
             {
                 { "Kitaplik", items }, { "Ekranlar", Ekranlar }, { "OyundaDur", OyundaDur }, { "KapaliykenDur", KapaliykenDur },
-                { "PildeDur", PildeDur }, { "TepsiSoylendi", TepsiSoylendi }, { "Kare", Kare }, { "Dil", Dil }
+                { "PildeDur", PildeDur }, { "TepsiSoylendi", TepsiSoylendi }, { "SurumHaberi", SurumHaberi }, { "Kare", Kare }, { "Dil", Dil }
             });
         }
 

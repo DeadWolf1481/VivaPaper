@@ -56,6 +56,7 @@ namespace VivaPaper
         int next = -1;
         List<Workshop.Found> workshop = new List<Workshop.Found>();
         int workshopOthers;
+        Version newer; // GitHub'daki daha yeni sürüm
 
         /// <summary>Ayarlar diske yazıldı; arka plan işlemine haber verilecek an.</summary>
         public Action Saved = delegate { };
@@ -118,6 +119,8 @@ namespace VivaPaper
             Get<StackPanel>("Empty").Visibility = Visibility.Collapsed;
             Get<Button>("EmptyButton").Click += delegate { onEmpty(); };
             Get<Button>("WorkshopAdd").Click += delegate { AddWorkshop(); };
+            Get<Button>("UpdateGet").Click += delegate { GetUpdate(); };
+            Get<Button>("UpdateLater").Click += delegate { newer = null; ShowUpdate(); };
 
             catcher = new Catcher(delegate(string path) { Window.Dispatcher.BeginInvoke(new Action(delegate { Caught(path); })); });
 
@@ -144,6 +147,8 @@ namespace VivaPaper
             if (StartsWithWindows) StartsWithWindows = true; // exe başka klasöre taşındıysa kayıttaki yol da yenilensin
             Bind("OptStartup", StartsWithWindows, delegate(bool v) { StartsWithWindows = v; });
 
+            Bind("OptUpdate", cfg.SurumHaberi, delegate(bool v) { cfg.SurumHaberi = v; newer = null; ShowUpdate(); if (v) CheckUpdate(); });
+
             Choice(Get<StackPanel>("LangBox"), "Language / Dil", Lang.Now, delegate(string v)
             {
                 cfg.Dil = v;
@@ -161,6 +166,34 @@ namespace VivaPaper
             LoadMonitors();
             Get<RadioButton>(cfg.Kitaplik.Count > 0 ? "TabLibrary" : "TabDiscover").IsChecked = true;
             FindWorkshop();
+            if (cfg.SurumHaberi) Window.Dispatcher.BeginInvoke(new Action(CheckUpdate), DispatcherPriority.ApplicationIdle); // açılışı yavaşlatmasın
+        }
+
+        // ---------------- Yeni sürüm haberi ----------------
+
+        async void CheckUpdate()
+        {
+            Version found = await Update.Newer();
+            if (!cfg.SurumHaberi) return; // bakarken kapatıldı
+            newer = found;
+            ShowUpdate();
+        }
+
+        void ShowUpdate()
+        {
+            Get<Border>("UpdateBar").Visibility = newer != null ? Visibility.Visible : Visibility.Collapsed;
+            if (newer != null) Get<TextBlock>("UpdateText").Text = F("VivaPaper {0} çıktı. Sende {1} var.", newer.ToString(3), Update.Current.ToString(3));
+        }
+
+        void GetUpdate()
+        {
+            newer = null;
+            ShowUpdate();
+            Process.Start(Update.Page);
+            Note(T(Config.Portable
+                ? "Sayfa tarayıcıda açıldı. VivaPaper.exe'yi indir. Sonra saatin yanındaki simgeden Çıkış'ı seç, dosyayı eskisinin yerine koy ve aç."
+                : "Sayfa tarayıcıda açıldı. VivaPaper.exe'yi indirip aç, eskisi kendiliğinden kapanır."));
+            noteTimer.Stop(); // adımlar okunana kadar dursun
         }
 
         // ---------------- Dil ----------------
@@ -181,6 +214,8 @@ namespace VivaPaper
             Get<TextBlock>("SiteHint").Text = T("Kategoriye tıkla, MotionBGs tarayıcında açılsın. Beğendiğini orada indir, VivaPaper inen videoyu kendiliğinden arka plan yapar. Bu pencere açık kalsın.")
                 + "\n" + T("\"HD Wallpaper\" sürümü çoğu ekrana yeter ve daha az RAM harcar. İnen dosya .mp4 olmalı, .exe inerse açma.");
             AutomationProperties.SetName(Get<TextBox>("Query"), T("Arka plan ara"));
+            Get<TextBlock>("VersionText").Text = F("Sürüm {0}", Update.Current.ToString(3));
+            ShowUpdate();
             foreach (string row in new[] { "Groups", "Chips" }) foreach (RadioButton r in Get<WrapPanel>(row).Children) r.Content = T((string)r.Tag);
             var fps = Get<StackPanel>("FpsBox");
             fps.Children.Clear();

@@ -33,7 +33,7 @@ If you put an `ayarlar.json` containing `{}` next to `VivaPaper.exe`, everything
 
 ## Privacy
 
-No account, ads or usage tracking. The app only connects to wallhaven.cc, in the **Images** section: your search word goes out, images come back.
+No account, ads or usage tracking. The app connects to two places only: wallhaven.cc in the **Images** section (your search word goes out, images come back), and GitHub when you open the window, to see if there is a new version. You can turn that check off in the settings on the right.
 
 ## Who owns the wallpapers
 

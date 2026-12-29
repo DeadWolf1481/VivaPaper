@@ -181,6 +181,14 @@
         <TextBlock x:Name="SiteHint" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="4,0,0,10" Visibility="Collapsed"/>
       </StackPanel>
 
+      <Border x:Name="UpdateBar" DockPanel.Dock="Top" Background="{StaticResource Panel}" CornerRadius="7" Padding="14,10" Margin="4,0,16,12" Visibility="Collapsed">
+        <DockPanel>
+          <Button x:Name="UpdateGet" DockPanel.Dock="Right" Background="{StaticResource Accent}" Foreground="{StaticResource OnAccent}">İndir</Button>
+          <Button x:Name="UpdateLater" DockPanel.Dock="Right" Margin="0,0,8,0">Sonra</Button>
+          <TextBlock x:Name="UpdateText" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,14,0"/>
+        </DockPanel>
+      </Border>
+
       <DockPanel x:Name="DownloadBar" DockPanel.Dock="Top" Margin="4,0,16,12" Visibility="Collapsed">
         <Button x:Name="OpenFolder" DockPanel.Dock="Right">Klasörü aç</Button>
         <TextBlock x:Name="DownloadText" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
@@ -224,7 +232,9 @@
           <CheckBox x:Name="OptCovered">Masaüstü görünmüyorsa dur</CheckBox>
           <CheckBox x:Name="OptBattery">Pildeyken dur</CheckBox>
           <CheckBox x:Name="OptStartup">Windows açılınca başlat</CheckBox>
+          <CheckBox x:Name="OptUpdate">Yeni sürüm çıkınca haber ver</CheckBox>
           <StackPanel x:Name="LangBox" Margin="0,16,0,0"/>
+          <TextBlock x:Name="VersionText" Foreground="{StaticResource Muted}" FontSize="13" Margin="0,6,0,0"/>
         </StackPanel>
       </ScrollViewer>
     </Border>

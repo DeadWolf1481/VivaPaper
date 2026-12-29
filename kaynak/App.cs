@@ -11,7 +11,7 @@ using System.Windows.Threading;
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("VivaPaper")]
 [assembly: AssemblyProduct("VivaPaper")]
-[assembly: AssemblyVersion("0.5.5.0")]
+[assembly: AssemblyVersion("0.5.6.0")]
 
 namespace VivaPaper
 {

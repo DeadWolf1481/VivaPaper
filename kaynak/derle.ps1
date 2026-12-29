@@ -1,7 +1,7 @@
 # VivaPaper'ı derler. Ek kurulum gerekmez, Windows'un içindeki C# derleyicisini kullanır.
 param([string]$Cikti = (Join-Path (Split-Path $PSScriptRoot) 'VivaPaper.exe'), [string]$Ana = 'App.cs', [string]$Tur = 'winexe')
 $fw = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
-$kaynak = 'Native','Lang','Config','Video','Gpu','Scene','Screen','Host','Tray','Workshop','Discover','Catch','Ui' | ForEach-Object { Join-Path $PSScriptRoot "$_.cs" }
+$kaynak = 'Native','Lang','Config','Video','Gpu','Scene','Screen','Host','Tray','Workshop','Discover','Update','Catch','Ui' | ForEach-Object { Join-Path $PSScriptRoot "$_.cs" }
 if (-not [IO.Path]::IsPathRooted($Ana)) { $Ana = Join-Path $PSScriptRoot $Ana }
 $ref = 'PresentationCore','PresentationFramework','WindowsBase','System.Xaml','System.Drawing','System.Net.Http','Microsoft.VisualBasic','UIAutomationTypes','UIAutomationProvider' | ForEach-Object { "/r:$_.dll" }
 # Tema gölgelendiricileri bir kez derlenir, temalar.hlsl değişmedikçe yeniden kullanılır

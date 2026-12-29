@@ -33,7 +33,7 @@ Saatin yanındaki simgeye sağ tıkla, **Çıkış**'ı seç, `VivaPaper.exe`'yi
 
 ## Gizlilik
 
-Üyelik, reklam ve kullanım takibi yok. Program yalnızca **Resimler** bölümünde wallhaven.cc'ye bağlanır: arama kelimen gider, görseller gelir.
+Üyelik, reklam ve kullanım takibi yok. Program yalnızca iki yere bağlanır: **Resimler** bölümünde wallhaven.cc (arama kelimen gider, görseller gelir) ve pencereyi açınca yeni sürüm var mı diye GitHub. Bu kontrolü sağdaki ayarlardan kapatabilirsin.
 
 ## Görsellerin sahibi
 

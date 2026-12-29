@@ -37,6 +37,13 @@ namespace VivaPaper
             { "Efekt", "Effect" }, { "Yoğunluk", "Intensity" }, { "Yağmur yoğunluğu", "Rain intensity" }, { "Kar", "Snow" }, { "Yağmur", "Rain" }, { "Kor", "Embers" },
             { "Bu ekrandan kaldır", "Remove from this screen" },
 
+            // Yeni sürüm haberi
+            { "Yeni sürüm çıkınca haber ver", "Tell me about new versions" }, { "Sürüm {0}", "Version {0}" }, { "İndir", "Download" }, { "Sonra", "Later" },
+            { "VivaPaper {0} çıktı. Sende {1} var.", "VivaPaper {0} is out. You have {1}." },
+            { "Sayfa tarayıcıda açıldı. VivaPaper.exe'yi indirip aç, eskisi kendiliğinden kapanır.", "Opened in your browser. Download VivaPaper.exe and open it. The old one closes by itself." },
+            { "Sayfa tarayıcıda açıldı. VivaPaper.exe'yi indir. Sonra saatin yanındaki simgeden Çıkış'ı seç, dosyayı eskisinin yerine koy ve aç.",
+              "Opened in your browser. Download VivaPaper.exe. Then choose Quit from the icon next to the clock, put the new file in place of the old one and open it." },
+
             // Durum
             { "Hareketli arka plan yok", "No live wallpaper" }, { "Hazırlanıyor", "Preparing" }, { "Oynuyor", "Playing" }, { "Duraklatıldı", "Paused" },
             { "Ekran kilitli, duruyor", "Paused, screen is locked" }, { "Oyun ya da tam ekran açık, duruyor", "Paused, a game or full-screen app is open" },

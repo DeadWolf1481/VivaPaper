@@ -137,7 +137,7 @@ namespace VivaPaper
         // Kitle genç: "herkese uygun" işaretli olsa da bu etiketliler gelmesin
         const string Exclude = " -ecchi -cleavage -bikini -swimwear -lingerie -underwear -ass -nude";
         const long MaxBytes = 80L * 1024 * 1024;
-        static readonly HttpClient http = MakeClient();
+        public static readonly HttpClient Http = MakeClient();
         static readonly SemaphoreSlim thumbGate = new SemaphoreSlim(6);
         static readonly Dictionary<string, WebPage> seen = new Dictionary<string, WebPage>();
 
@@ -166,7 +166,7 @@ namespace VivaPaper
                 using (var limit = CancellationTokenSource.CreateLinkedTokenSource(stop))
                 {
                     limit.CancelAfter(20000);
-                    using (HttpResponseMessage r = await http.GetAsync(url, limit.Token))
+                    using (HttpResponseMessage r = await Http.GetAsync(url, limit.Token))
                     {
                         if (r.IsSuccessStatusCode) return seen[url] = Parse(Json.Parse(await r.Content.ReadAsStringAsync()), title, page);
                         if ((int)r.StatusCode == 429)
@@ -220,7 +220,7 @@ namespace VivaPaper
                 using (var limit = CancellationTokenSource.CreateLinkedTokenSource(stop))
                 {
                     limit.CancelAfter(20000);
-                    using (HttpResponseMessage r = await http.GetAsync(w.Thumb, limit.Token))
+                    using (HttpResponseMessage r = await Http.GetAsync(w.Thumb, limit.Token))
                         return r.IsSuccessStatusCode ? await r.Content.ReadAsByteArrayAsync() : null;
                 }
             }
@@ -266,7 +266,7 @@ namespace VivaPaper
             string target = FreePath(Lang.T(w.Title) + " " + w.Id, ext), tmp = target + ".indiriliyor";
             try
             {
-                using (HttpResponseMessage r = await http.GetAsync(w.File, HttpCompletionOption.ResponseHeadersRead, stop))
+                using (HttpResponseMessage r = await Http.GetAsync(w.File, HttpCompletionOption.ResponseHeadersRead, stop))
                 {
                     r.EnsureSuccessStatusCode();
                     string type = r.Content.Headers.ContentType == null ? "" : r.Content.Headers.ContentType.MediaType;
