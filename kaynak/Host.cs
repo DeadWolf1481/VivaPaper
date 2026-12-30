@@ -18,6 +18,7 @@ namespace VivaPaper
             public bool Playing, Worked; // Worked: bu arka plan en az bir kez göründü, yani dosya sağlam
             public int Tries;
             public DateTime RetryAt;
+            public bool Engine;      // kendi oynatıcımız bu videoyu açamadı, Windows'unki oynatsın
             public Light.Plan Light; // hazırlanmayı bekleyen hafif kopya
             public Player Shown { get { return Player ?? Old; } } // kopya hazırlanırken eski arka plan ekranda kalır
         }
@@ -46,7 +47,7 @@ namespace VivaPaper
             bool removed = c.Kitaplik.Count < cfg.Kitaplik.Count, smooth = c.Kare != cfg.Kare;
             cfg = c;
             Sync();
-            if (smooth) foreach (Slot s in slots.Values) if (s.Player is VideoPlayer) Load(s); // 30 karede hafif kopya, 60 karede aslı
+            if (smooth) foreach (Slot s in slots.Values) if (s.Player != null && s.Item.Tur == "video") Load(s); // 30 karede hafif kopya, 60 karede aslı
             if (removed) Light.Sweep(cfg);
         }
         public void SetPaused(bool p) { userPaused = p; Tick(); }
@@ -110,7 +111,7 @@ namespace VivaPaper
                 {
                     s.Item = item;
                     s.Position = 0;
-                    s.Worked = false;
+                    s.Worked = s.Engine = false;
                     s.Tries = 0;
                     if (fullscreenSince == null || s.Shown != null) Load(s);
                 }
@@ -124,8 +125,12 @@ namespace VivaPaper
             if (s.Player != null)
             {
                 s.Position = s.Player.Item.Id == s.Item.Id ? s.Player.Position : 0;
-                if (s.Old != null) s.Old.Dispose();
-                s.Old = s.Player;
+                if (s.Old != null && !s.Player.Seen) s.Player.Dispose(); // daha görünmeden değişti; ekranda bir önceki kalsın
+                else
+                {
+                    if (s.Old != null) s.Old.Dispose();
+                    s.Old = s.Player;
+                }
             }
             s.Player = null;
             s.Light = null;
@@ -137,7 +142,7 @@ namespace VivaPaper
                 string file = s.Item.TamYol;
                 if (s.Item.Tur == "video")
                 {
-                    Light.Plan plan = Light.For(s.Item, MonitorInfo.All(), cfg.Kare);
+                    Light.Plan plan = Light.For(s.Item, MonitorInfo.All(), s.Monitor.Device, cfg.Kare);
                     if (plan != null && Light.Has(plan)) file = plan.Copy;
                     else if (plan != null && !Light.Failed(plan))
                     {
@@ -145,8 +150,17 @@ namespace VivaPaper
                         if (plan.Must) return; // aslı işlemciyi boğar; kopya bitince yüklenir
                     }
                 }
-                Player p = s.Item.Tur == "video" ? (Player)new VideoPlayer(s.Item, file, s.Monitor, s.Position) : new ScenePlayer(s.Item, s.Monitor, s.Position);
-                p.Ready = delegate { s.Worked = true; s.Tries = 0; if (s.Old != null) { s.Old.Dispose(); s.Old = null; } };
+                if (s.Old != null) s.Old.Freeze();
+                Player p;
+                if (s.Item.Tur != "video") p = new ScenePlayer(s.Item, s.Monitor, s.Position);
+                else if (s.Item.Ses > 0 || s.Engine) p = new VideoPlayer(s.Item, file, s.Monitor, s.Position);
+                else
+                {
+                    var quiet = new SilentPlayer(s.Item, file, s.Monitor, s.Position);
+                    quiet.GiveUp = delegate { if (s.Player != quiet) return; quiet.Dispose(); s.Player = null; s.Engine = true; Load(s); Tick(); };
+                    p = quiet;
+                }
+                p.Ready = delegate { p.Seen = true; if (s.Player != p) return; s.Worked = true; s.Tries = 0; if (s.Old != null) { s.Old.Dispose(); s.Old = null; } };
                 p.Failed = delegate(string why)
                 {
                     if (s.Player != p) return;

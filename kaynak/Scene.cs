@@ -56,6 +56,9 @@ namespace VivaPaper
             return theme ? x : .5 * normal * Math.Pow(1 / normal, x * 2 - 1);
         }
 
+        /// <summary>Efektin gölgelendiricideki numarası; 0 yok.</summary>
+        public static int EffectNo(Item i) { return i.Efekt == "kar" ? 1 : i.Efekt == "yagmur" ? 2 : i.Efekt == "kor" ? 3 : 0; }
+
         void Run()
         {
             try { Loop(); }
@@ -69,7 +72,7 @@ namespace VivaPaper
 
         void Loop()
         {
-            using (var r = new Renderer(device))
+            using (var r = new Renderer(device, false))
             {
                 GifFrames gif = null;
                 try
@@ -100,7 +103,7 @@ namespace VivaPaper
                         last = t;
                         if (playing) time += dt * (now.Tur == "tema" ? now.Hiz : 1);
 
-                        if (gif != null && playing && !gif.Advance(dt * now.Hiz) && !redraw)
+                        if (gif != null && playing && !gif.Advance(dt * now.Hiz) && !redraw && EffectNo(now) == 0)
                         {
                             Thread.Sleep(10); // yeni kare yoksa çizecek bir şey de yok
                             continue;
@@ -126,7 +129,7 @@ namespace VivaPaper
                         var a = new Renderer.Params
                         {
                             Time = (float)(time % 7200), Hue = (float)(now.Renk * Math.PI / 180), MouseX = (float)mx, MouseY = (float)my,
-                            Effect = now.Efekt == "kar" ? 1 : now.Efekt == "yagmur" ? 2 : now.Efekt == "kor" ? 3 : 0, Amount = (float)Level(now),
+                            Effect = EffectNo(now), Amount = (float)Level(now),
                             Motion = gif != null ? 0 : now.Hareket == "fare" ? 2 : now.Hareket == "zoom" ? 1 : 0,
                             Fit = now.Yerlesim == "sigdir" ? 1 : now.Yerlesim == "ger" ? 2 : 0
                         };
@@ -145,6 +148,7 @@ namespace VivaPaper
                                 if (quit) return;
                                 Window.Show();
                                 if (Ready != null) Ready();
+                                if (quit) return;
                                 redraw = true;
                                 wake.Set();
                             }));

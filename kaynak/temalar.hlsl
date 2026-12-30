@@ -132,6 +132,15 @@ float4 foto(float4 sp : SV_Position) : SV_Target
     return float4(saturate(c), 1);
 }
 
+// Videonun ustune cizilir: renk eklenir, alttaki kare alfayla carpilir. Sonuc fotograftakiyle ayni
+float4 efekt(float4 sp : SV_Position) : SV_Target
+{
+    float2 p = uv(sp);
+    if (Fx < 1.5) return float4(kar(p).xxx * .85, 1);
+    if (Fx < 2.5) return float4(yagmur(p) * float3(.75, .85, 1), .9);
+    return float4(kor(p), 1);
+}
+
 // ------------------------------------------------------------------ 1. neon ufuk
 
 float ridge(float x, float s) { return vn(float2(x * 1.9 + s, s)) * .58 + vn(float2(x * 4.7 + s, s + 4)) * .28 + vn(float2(x * 11 + s, 9)) * .1; }

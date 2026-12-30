@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -134,28 +135,81 @@ namespace VivaPaper
         Com.Present present;
         public int Width, Height, TexW, TexH;
 
-        public Renderer() : this(null) { }
+        public Renderer() : this(null, false) { }
 
-        public Renderer(string monitor)
+        /// <summary>
+        /// Bir ekrandaki videoların ortak ekran kartı bağlantısı. Video değişirken eskisiyle yenisi bir an birlikte yaşar; her biri
+        /// kendi bağlantısını açsa bazı sürücüler onlarca MB'ı bir daha geri vermiyor.
+        /// </summary>
+        class Shared { public IntPtr Device, Context; public int Users; public string Monitor; }
+        static readonly Dictionary<string, Shared> cards = new Dictionary<string, Shared>();
+        Shared shared;
+        delegate int Reason(IntPtr device);
+
+        bool Join(string monitor)
         {
+            lock (cards)
+            {
+                if (!cards.TryGetValue(monitor, out shared)) return false;
+                if (Com.Fn<Reason>(shared.Device, 39)(shared.Device) < 0) { shared = null; return false; } // sürücü yenilenmiş, bağlantı ölü
+                shared.Users++;
+                Device = shared.Device;
+                Context = shared.Context;
+                return true;
+            }
+        }
+
+        void Leave()
+        {
+            lock (cards)
+            {
+                Device = Context = IntPtr.Zero;
+                if (--shared.Users > 0) return;
+                Shared now;
+                if (cards.TryGetValue(shared.Monitor, out now) && now == shared) cards.Remove(shared.Monitor);
+                Com.Free(ref shared.Context);
+                Com.Free(ref shared.Device);
+            }
+        }
+
+        delegate void Plain(IntPtr o);
+
+        /// <summary>Çözücü kapandı: sürücünün "belki yine lazım olur" diye elinde tuttuğu belleği geri aldır. Yoksa her değişimde birikiyor.</summary>
+        public void Trim()
+        {
+            if (Context == IntPtr.Zero) return;
+            Com.Fn<Plain>(Context, 110)(Context); // ClearState
+            Com.Fn<Plain>(Context, 111)(Context); // Flush
+            IntPtr d;
+            var id = new Guid("6007896c-3244-4afd-bf18-a6d3beda5023"); // IDXGIDevice3
+            if (Marshal.QueryInterface(Device, ref id, out d) != 0) return;
+            Com.Fn<Plain>(d, 17)(d);
+            Com.Free(ref d);
+        }
+
+        /// <summary>video: aygıtı Media Foundation da kullanacak; çok iş parçacıklı ve video çözebilen açılır.</summary>
+        public Renderer(string monitor, bool video)
+        {
+            if (video && Join(monitor)) return;
             IntPtr card = Com.AdapterOf(monitor);
             // Tek iş parçacığı + sürücünün ek iş parçacıkları kapalı: daha az bellek
-            int made = D3D11CreateDevice(card, card == IntPtr.Zero ? 1 : 0, IntPtr.Zero, 0x1 | 0x8 | 0x20, IntPtr.Zero, 0, 7, out Device, IntPtr.Zero, out Context);
+            int made = D3D11CreateDevice(card, card == IntPtr.Zero ? 1 : 0, IntPtr.Zero, video ? 0x800u | 0x8 | 0x20 : 0x1 | 0x8 | 0x20, IntPtr.Zero, 0, 7, out Device, IntPtr.Zero, out Context);
             Com.Free(ref card);
             Com.Check(made);
-            update = Com.Fn<Com.Update>(Context, 48);
-            draw = Com.Fn<Com.Draw>(Context, 13);
-            setTarget = Com.Fn<Com.SetTarget>(Context, 33);
+            Calls();
 
             IntPtr dxgi = Com.As(Device, "77db970f-6276-48ba-ba28-070143b4392c");
             Com.Fn<Com.SetInt>(dxgi, 10)(dxgi, -7);                  // GPU önceliği en düşük: oyun ve diğer programlar önde
             Com.Free(ref dxgi);
+            if (video) // kareyi video işlemcisi çiziyor, gölgelendirici gerekmez
+            {
+                shared = new Shared { Device = Device, Context = Context, Users = 1, Monitor = monitor };
+                lock (cards) cards[monitor] = shared;
+                return;
+            }
 
             constants = Create(3, new[] { Marshal.SizeOf(typeof(Params)), 0, 4, 0, 0, 0 }, IntPtr.Zero);
-            var s = new[] { 0x15, 3, 3, 3, 0, 1, 1, 0, 0, 0, 0, 0, BitConverter.ToInt32(BitConverter.GetBytes(float.MaxValue), 0) };
-            GCHandle h = GCHandle.Alloc(s, GCHandleType.Pinned);
-            try { Com.Check(Com.Fn<Com.MakeState>(Device, 23)(Device, h.AddrOfPinnedObject(), out sampler)); }
-            finally { h.Free(); }
+            sampler = Create(23, new[] { 0x15, 3, 3, 3, 0, 1, 1, 0, 0, 0, 0, 0, BitConverter.ToInt32(BitConverter.GetBytes(float.MaxValue), 0) });
         }
 
         IntPtr Create(int slot, int[] desc, IntPtr init)
@@ -191,7 +245,79 @@ namespace VivaPaper
             var tex = new Guid(Texture2DId);
             Com.Check(Com.Fn<Com.GetBuffer>(chain, 9)(chain, 0, ref tex, out buf));
             UseTarget(buf);
-            Com.Free(ref buf);
+            Buffer = buf;
+        }
+
+        delegate void SetBlend(IntPtr self, IntPtr state, IntPtr factor, uint mask);
+        static readonly System.Diagnostics.Stopwatch rain = System.Diagnostics.Stopwatch.StartNew(); // ortak: video değişince yağmur sıçramasın
+        IntPtr blend, multi;
+
+        /// <summary>Kar, yağmur ya da koru yüzeydeki video karesinin üstüne çizer.</summary>
+        public void Overlay(Item item)
+        {
+            if (blend == IntPtr.Zero) PrepareOverlay();
+            var p = new Params { Time = (float)(rain.Elapsed.TotalSeconds % 7200), Effect = ScenePlayer.EffectNo(item), Amount = (float)ScenePlayer.Level(item) };
+            Com.Fn<Plain>(multi, 3)(multi); // bağlantı ortak; başka bir video tam arada durumu silmesin
+            try
+            {
+                Bind();
+                Com.Fn<SetBlend>(Context, 35)(Context, blend, IntPtr.Zero, 0xFFFFFFFF);
+                Draw(ref p);
+            }
+            finally { Com.Fn<Plain>(multi, 4)(multi); }
+        }
+
+        void PrepareOverlay()
+        {
+            Calls();
+            if (constants == IntPtr.Zero) constants = Create(3, new[] { Marshal.SizeOf(typeof(Params)), 0, 4, 0, 0, 0 }, IntPtr.Zero);
+            SetScene("efekt");
+            if (multi == IntPtr.Zero) multi = Com.As(Device, "9B7E4E00-342C-4106-A19F-4F2704F689F0");
+            // Renk: çizilen + alttaki × alfa. Yalnızca ilk hedef kullanılır, kalan yedisi boş
+            var d = new int[2 + 8 * 8];
+            new[] { 1, 2, 5, 1, 1, 2, 1, 7 }.CopyTo(d, 2);
+            for (int i = 1; i < 8; i++) new[] { 0, 2, 1, 1, 2, 1, 1, 15 }.CopyTo(d, 2 + i * 8);
+            blend = Create(20, d);
+        }
+
+        void Calls()
+        {
+            update = Com.Fn<Com.Update>(Context, 48);
+            draw = Com.Fn<Com.Draw>(Context, 13);
+            setTarget = Com.Fn<Com.SetTarget>(Context, 33);
+        }
+
+        IntPtr Create(int slot, int[] desc)
+        {
+            GCHandle h = GCHandle.Alloc(desc, GCHandleType.Pinned);
+            try
+            {
+                IntPtr o;
+                Com.Check(Com.Fn<Com.MakeState>(Device, slot)(Device, h.AddrOfPinnedObject(), out o));
+                return o;
+            }
+            finally { h.Free(); }
+        }
+
+        /// <summary>Ekrana gidecek sıradaki yüzey.</summary>
+        public IntPtr Buffer { get; private set; }
+
+        /// <summary>Yüzeyi siyaha boyar; video ekranı doldurmuyorsa kenarları için.</summary>
+        public void Clear()
+        {
+            Marshal.Copy(new[] { 0f, 0f, 0f, 1f }, 0, block, 4);
+            Com.Fn<ClearCall>(Context, 50)(Context, target, block);
+        }
+        delegate void ClearCall(IntPtr self, IntPtr target, IntPtr color);
+
+        /// <summary>Kareyi ilk ekran yenilemesinde gösterir; zamanını çağıran ayarlar.</summary>
+        public int PresentNow() { return present(chain, 1, 0); }
+
+        public void Sleep(double seconds)
+        {
+            long due = -(long)(seconds * 1e7);
+            if (timer != IntPtr.Zero && SetWaitableTimer(timer, ref due, 0, IntPtr.Zero, IntPtr.Zero, false)) WaitForSingleObject(timer, 500);
+            else System.Threading.Thread.Sleep(Math.Max(1, (int)(seconds * 1000)));
         }
 
         /// <summary>Sıradaki kareyi çizme zamanı gelene kadar uyur. Present içinde beklemek bazı sürücülerde işlemciyi boşuna döndürüyor.</summary>
@@ -276,12 +402,7 @@ namespace VivaPaper
         {
             int hr = present(chain, interval > 4 ? 1 : (uint)interval, 0);
             double left = (double)interval / refresh - clock.Elapsed.TotalSeconds;
-            if (left > (interval > 4 ? 0 : .4 * interval / refresh))
-            {
-                long due = -(long)(left * 1e7);
-                if (timer != IntPtr.Zero && SetWaitableTimer(timer, ref due, 0, IntPtr.Zero, IntPtr.Zero, false)) WaitForSingleObject(timer, 500);
-                else System.Threading.Thread.Sleep((int)(left * 1000));
-            }
+            if (left > (interval > 4 ? 0 : .4 * interval / refresh)) Sleep(left);
             clock.Restart();
             return hr;
         }
@@ -293,8 +414,12 @@ namespace VivaPaper
                 Com.Fn<Com.Plain>(Context, 110)(Context);
                 Com.Fn<Com.Plain>(Context, 111)(Context);
             }
+            IntPtr buf = Buffer;
+            Buffer = IntPtr.Zero;
+            Com.Free(ref buf);
             Com.Free(ref target); Com.Free(ref view); Com.Free(ref texture); Com.Free(ref sampler); Com.Free(ref constants);
-            Com.Free(ref vs); Com.Free(ref ps); Com.Free(ref chain); Com.Free(ref Context); Com.Free(ref Device);
+            Com.Free(ref blend); Com.Free(ref multi); Com.Free(ref vs); Com.Free(ref ps); Com.Free(ref chain);
+            if (shared != null) Leave(); else { Com.Free(ref Context); Com.Free(ref Device); }
             if (turn != IntPtr.Zero) CloseHandle(turn);
             if (timer != IntPtr.Zero) CloseHandle(timer);
             Marshal.FreeHGlobal(block);

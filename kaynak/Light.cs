@@ -20,7 +20,9 @@ namespace VivaPaper
         [PreserveSig] int GetUINT64([In] ref Guid key, out ulong v);
         void a7();
         [PreserveSig] int GetGUID([In] ref Guid key, out Guid v);
-        void a9(); void a10(); void a11(); void a12(); void a13(); void a14(); void a15(); void a16(); void a17(); void a18();
+        void a9(); void a10(); void a11(); void a12();
+        [PreserveSig] int GetBlob([In] ref Guid key, IntPtr buffer, uint size, out uint got);
+        void a14(); void a15(); void a16(); void a17(); void a18();
         void SetUINT32([In] ref Guid key, uint v);
         void SetUINT64([In] ref Guid key, ulong v);
         void a21();
@@ -35,7 +37,7 @@ namespace VivaPaper
         [PreserveSig] int GetNativeMediaType(uint stream, uint index, out IMFMediaType t);
         void GetCurrentMediaType(uint stream, out IMFMediaType t);
         void SetCurrentMediaType(uint stream, IntPtr reserved, IMFMediaType t);
-        void a6();
+        void SetCurrentPosition([In] ref Guid format, IntPtr variant);
         void ReadSample(uint stream, uint control, out uint actual, out uint flags, out long time, out IntPtr sample);
         void a8(); void a9();
         [PreserveSig] int GetPresentationAttribute(uint stream, [In] ref Guid key, IntPtr variant);
@@ -92,10 +94,10 @@ namespace VivaPaper
         static Guid ScaleKey = new Guid("0f81da2c-b537-4672-a8b2-a681b17307a3");
 
         [DllImport("mfplat.dll", PreserveSig = false)] static extern void MFStartup(uint version, uint flags);
-        [DllImport("mfplat.dll", PreserveSig = false)] static extern void MFCreateAttributes(out IMFAttributes a, uint n);
-        [DllImport("mfplat.dll", PreserveSig = false)] static extern void MFCreateMediaType(out IMFMediaType t);
-        [DllImport("mfplat.dll", PreserveSig = false)] static extern void MFCreateDXGIDeviceManager(out uint token, out IMFDXGIDeviceManager m);
-        [DllImport("mfreadwrite.dll", CharSet = CharSet.Unicode, PreserveSig = false)] static extern void MFCreateSourceReaderFromURL(string url, IMFAttributes a, out IMFSourceReader r);
+        [DllImport("mfplat.dll", PreserveSig = false)] internal static extern void MFCreateAttributes(out IMFAttributes a, uint n);
+        [DllImport("mfplat.dll", PreserveSig = false)] internal static extern void MFCreateMediaType(out IMFMediaType t);
+        [DllImport("mfplat.dll", PreserveSig = false)] internal static extern void MFCreateDXGIDeviceManager(out uint token, out IMFDXGIDeviceManager m);
+        [DllImport("mfreadwrite.dll", CharSet = CharSet.Unicode, PreserveSig = false)] internal static extern void MFCreateSourceReaderFromURL(string url, IMFAttributes a, out IMFSourceReader r);
         [DllImport("mfreadwrite.dll", CharSet = CharSet.Unicode, PreserveSig = false)] static extern void MFCreateSinkWriterFromURL(string url, IntPtr stream, IMFAttributes a, out IMFSinkWriter w);
         [DllImport("d3d11.dll")]
         static extern int D3D11CreateDevice(IntPtr adapter, int driver, IntPtr sw, uint flags, IntPtr levels, uint n, uint sdk,
@@ -108,21 +110,21 @@ namespace VivaPaper
         static readonly Dictionary<string, Plan> known = new Dictionary<string, Plan>();
 
         /// <summary>Bu video için hafif kopya gerekiyorsa planı, gerekmiyorsa null.</summary>
-        public static Plan For(Item item, List<MonitorInfo> monitors, int fps)
+        public static Plan For(Item item, List<MonitorInfo> monitors, string screen, int fps)
         {
             string path = item.TamYol;
             var file = new FileInfo(path);
             string screens = "";
             foreach (MonitorInfo m in monitors) screens += m.Bounds.Width + "x" + m.Bounds.Height + " ";
-            string key = path + "|" + file.Length + "|" + file.LastWriteTimeUtc.Ticks + "|" + screens + (item.Ses > 0) + fps;
+            string key = path + "|" + file.Length + "|" + file.LastWriteTimeUtc.Ticks + "|" + screens + (item.Ses > 0) + fps + screen;
             Plan p;
             if (known.TryGetValue(key, out p)) return p;
-            try { p = Decide(path, file, monitors, item.Ses > 0, fps); }
+            try { p = Decide(path, file, monitors, item.Ses > 0, screen, fps); }
             catch (Exception e) { if (!(e is COMException || e is IOException || e is UnauthorizedAccessException)) Link.Log(e); p = null; }
             return known[key] = p;
         }
 
-        static Plan Decide(string path, FileInfo file, List<MonitorInfo> monitors, bool wantsSound, int fps)
+        static Plan Decide(string path, FileInfo file, List<MonitorInfo> monitors, bool wantsSound, string screen, int fps)
         {
             Info v = Look(path);
             if (v.Width < 2 || v.Height < 2 || v.Rotation != 0 || v.Transfer >= 15) return null; // dönük ve HDR videolar olduğu gibi oynar
@@ -130,7 +132,7 @@ namespace VivaPaper
             double k = 0;
             foreach (MonitorInfo m in monitors) k = Math.Max(k, Math.Max((double)m.Bounds.Width / v.Width, (double)m.Bounds.Height / v.Height));
             k = Math.Min(1, k);
-            bool must = !GpuCan(v);
+            bool must = !GpuCan(v, screen);
             // İşlemcinin de ekran kartının da işi kare sayısıyla birlikte artar
             int every = fps < 60 && v.Fps > 45 ? Math.Max(1, (int)Math.Round(v.Fps / 30)) : 1;
             // Kart çözebiliyorsa kopya ancak ekran en az iki kat küçükse ya da kare azalacaksa, bir de video kısaysa değer
@@ -188,7 +190,8 @@ namespace VivaPaper
             return v;
         }
 
-        static bool GpuCan(Info v)
+        /// <summary>Ekranın bağlı olduğu kart bu videoyu çözebiliyor mu?</summary>
+        static bool GpuCan(Info v, string screen)
         {
             if (v.Codec == H264 && v.Width <= 4096 && v.Height <= 2304) return true; // bunu her kart çözer, boşuna aygıt açma
             string profile;
@@ -201,7 +204,10 @@ namespace VivaPaper
                 default: return true; // eski biçimler küçüktür, işlemciyi yormaz
             }
             object device;
-            if (D3D11CreateDevice(IntPtr.Zero, 1, IntPtr.Zero, 0x800, IntPtr.Zero, 0, 7, out device, IntPtr.Zero, IntPtr.Zero) < 0) return true;
+            IntPtr card = Com.AdapterOf(screen);
+            int made = D3D11CreateDevice(card, card == IntPtr.Zero ? 1 : 0, IntPtr.Zero, 0x800, IntPtr.Zero, 0, 7, out device, IntPtr.Zero, IntPtr.Zero);
+            Com.Free(ref card);
+            if (made < 0) return true;
             try
             {
                 var d = device as ID3D11VideoDevice;
@@ -214,7 +220,7 @@ namespace VivaPaper
         }
 
         static bool started;
-        static void Start() { if (!started) { MFStartup(0x00020070, 0); started = true; } }
+        internal static void Start() { if (!started) { MFStartup(0x00020070, 0); started = true; } }
 
         // ---------------- Kopyayı yaptıran taraf (arka plan işlemi) ----------------
 

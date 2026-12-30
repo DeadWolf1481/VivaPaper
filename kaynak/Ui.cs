@@ -394,8 +394,9 @@ namespace VivaPaper
             {
                 Range(box, "Ses", 0, 1, item.Ses, delegate(double v) { return v <= .01 ? T("Kapalı") : F("%{0}", Math.Round(v * 100)); }, delegate(double v) { item.Ses = v <= .01 ? 0 : v; });
                 Speed(box, item);
+                Effects(box, item);
             }
-            else if (item.Tur == "gif") Speed(box, item);
+            else if (item.Tur == "gif") { Speed(box, item); Effects(box, item); }
             else if (item.Tur == "tema")
             {
                 Range(box, "Renk tonu", 0, 359, item.Renk, delegate(double v) { return v < 1 ? T("Asıl renkler") : Math.Round(v) + "°"; }, delegate(double v) { item.Renk = v < 1 ? 0 : Math.Round(v); });
@@ -406,10 +407,7 @@ namespace VivaPaper
             else if (item.Tur == "foto")
             {
                 Choice(box, "Hareket", item.Hareket, delegate(string v) { item.Hareket = v; }, "yok", "Yok", "zoom", "Süzül", "fare", "Fareyi izle");
-                var amount = new StackPanel { Visibility = item.Efekt == "yok" ? Visibility.Collapsed : Visibility.Visible };
-                Choice(box, "Efekt", item.Efekt, delegate(string v) { item.Efekt = v; amount.Visibility = v == "yok" ? Visibility.Collapsed : Visibility.Visible; }, "yok", "Yok", "kar", "Kar", "yagmur", "Yağmur", "kor", "Kor");
-                Density(amount, "Yoğunluk", item);
-                box.Children.Add(amount);
+                Effects(box, item);
             }
             var off = new Button { Content = T("Bu ekrandan kaldır"), HorizontalAlignment = HorizontalAlignment.Stretch };
             off.Click += delegate { cfg.Ekranlar.Remove(monitor); Save(); DrawMap(); MarkTiles(); };
@@ -419,6 +417,14 @@ namespace VivaPaper
         void Speed(Panel box, Item item)
         {
             Range(box, "Hız", .25, 2, item.Hiz, delegate(double v) { return v.ToString("0.##") + "×"; }, delegate(double v) { item.Hiz = Math.Round(v * 20) / 20; });
+        }
+
+        void Effects(Panel box, Item item)
+        {
+            var amount = new StackPanel { Visibility = item.Efekt == "yok" ? Visibility.Collapsed : Visibility.Visible };
+            Choice(box, "Efekt", item.Efekt, delegate(string v) { item.Efekt = v; amount.Visibility = v == "yok" ? Visibility.Collapsed : Visibility.Visible; }, "yok", "Yok", "kar", "Kar", "yagmur", "Yağmur", "kor", "Kor");
+            Density(amount, "Yoğunluk", item);
+            box.Children.Add(amount);
         }
 
         void Density(Panel box, string label, Item item)

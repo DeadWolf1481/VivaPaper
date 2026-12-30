@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Windows.Threading;
 
 namespace VivaPaper
@@ -17,6 +18,10 @@ namespace VivaPaper
         public abstract void Play();
         public abstract void Pause();
         public abstract void Update(Item item);
+        /// <summary>Yerine başkası geliyor: son karede dur, belleği şimdiden bırak. Yenisiyle birlikte iki kat yer tutulmasın.</summary>
+        public virtual void Freeze() { }
+        /// <summary>İlk karesi ekrana geldi mi?</summary>
+        public bool Seen;
         public abstract void Dispose();
     }
 
@@ -113,50 +118,71 @@ namespace VivaPaper
         [PreserveSig] int SetMultithreadProtected(int on);
     }
 
+    /// <summary>
+    /// Videoyu Media Foundation çözer, karesi gelince temalarla aynı yoldan biz çizeriz. Pencereyi Media Foundation'a bırakmak
+    /// Windows'un masaüstü çizimini kare başına belirgin yoruyordu; ekranın bağlı olduğu kartta kendi zincirimizle bu yük kalkıyor.
+    /// </summary>
     public class VideoPlayer : Player, IMFMediaEngineNotify
     {
         static Guid GpuKey = new Guid("065702da-1094-486d-8617-ee7cc4ee4648");
         static Guid CallbackKey = new Guid("c60381b8-83a4-41f8-a3d0-de05076849a9");
-        static Guid HwndKey = new Guid("d988879b-67c9-4d92-baa7-6eadd446039d");
+        static Guid FormatKey = new Guid("5066893c-8cf9-42bc-8b8a-472212e52726");
         static readonly Guid FactoryClass = new Guid("B44392DA-499B-446b-A4CB-005FEAD0E6D5");
         static bool started;
 
         [DllImport("mfplat.dll", PreserveSig = false)] static extern void MFStartup(uint version, uint flags);
         [DllImport("mfplat.dll", PreserveSig = false)] static extern void MFCreateAttributes(out IMFAttributes a, uint n);
-
         [DllImport("mfplat.dll", PreserveSig = false)] static extern void MFCreateDXGIDeviceManager(out uint token, out IMFDXGIDeviceManager m);
-        [DllImport("d3d11.dll")]
-        static extern int D3D11CreateDevice(IntPtr adapter, int driver, IntPtr sw, uint flags, IntPtr levels, uint n, uint sdk,
-            [MarshalAs(UnmanagedType.IUnknown)] out object device, IntPtr level, IntPtr context);
+
+        // Çizim iş parçacığı motoru doğrudan işaretçiyle çağırır; .NET sarmalayıcısı açıldığı iş parçacığına bağlı
+        delegate int TickCall(IntPtr engine, out long pts);
+        delegate int TransferCall(IntPtr engine, IntPtr surface, ref NormRect src, ref RECT dst, ref uint border);
+
+        class Placement { public NormRect Src; public RECT Dst; public bool Bars; }
 
         readonly Dispatcher disp = Dispatcher.CurrentDispatcher;
+        readonly string file; // asıl dosya ya da hafif kopyası
+        readonly string monitor;
+        readonly AutoResetEvent wake = new AutoResetEvent(false);
         IMFMediaEngineEx engine;
         IMFDXGIDeviceManager gpu;
-        object device;
+        Renderer screen;
+        Thread thread;
+        volatile Placement place;
+        volatile bool quit, redraw, running;
         double startAt;
-        bool playing, silent, shown;
-
-        readonly string file; // asıl dosya ya da hafif kopyası
+        bool playing, silent, shown, ready;
 
         public VideoPlayer(Item item, string file, MonitorInfo on, double startAt)
         {
             Item = item;
             this.file = file;
             this.startAt = startAt;
+            monitor = on.Device;
             if (!started) { MFStartup(0x00020070, 0); started = true; }
             Window = new DesktopWindow(on.Bounds);
-            Open();
+            try { Open(); }
+            catch { Dispose(); throw; }
         }
 
         void Open()
         {
             // Ses kapalıysa ses çıkışı hiç açılmasın: hem daha hafif, hem bilgisayarın uyumasına engel olmaz.
             silent = Item.Ses <= 0;
+            screen = new Renderer(monitor, true);
+            screen.AttachWindow(Window.Handle, Window.Bounds.Width, Window.Bounds.Height);
+            uint token;
+            MFCreateDXGIDeviceManager(out token, out gpu);
+            object device = Marshal.GetObjectForIUnknown(screen.Device);
+            ((ID3D10Multithread)device).SetMultithreadProtected(1);
+            gpu.ResetDevice(device, token);
+            Marshal.ReleaseComObject(device);
+
             IMFAttributes attr;
             MFCreateAttributes(out attr, 3);
-            if (OpenGpu()) attr.SetUnknown(ref GpuKey, gpu);
+            attr.SetUnknown(ref GpuKey, gpu);
             attr.SetUnknown(ref CallbackKey, this);
-            attr.SetUINT64(ref HwndKey, (ulong)Window.Handle.ToInt64());
+            attr.SetUINT32(ref FormatKey, 87); // BGRA, zincirle aynı
             var factory = (IMFMediaEngineClassFactory)Activator.CreateInstance(Type.GetTypeFromCLSID(FactoryClass));
             object o;
             factory.CreateInstance(silent ? 4u : 0u, attr, out o);
@@ -170,20 +196,12 @@ namespace VivaPaper
             Marshal.ReleaseComObject(attr);
         }
 
-        // Videoyu işlemci yerine ekran kartının video çözücüsü açsın. Olmazsa Media Foundation işlemciyle oynatır.
-        bool OpenGpu()
+        public override void Freeze()
         {
-            // Kartı Windows seçsin: iki kartlı bilgisayarda videoyu güçlü kart belirgin daha az işlemci ve RAM ile çözüyor
-            if (D3D11CreateDevice(IntPtr.Zero, 1, IntPtr.Zero, 0x20 | 0x800, IntPtr.Zero, 0, 7, out device, IntPtr.Zero, IntPtr.Zero) < 0) return false;
-            ((ID3D10Multithread)device).SetMultithreadProtected(1);
-            uint token;
-            MFCreateDXGIDeviceManager(out token, out gpu);
-            gpu.ResetDevice(device, token);
-            return true;
-        }
-
-        void Close()
-        {
+            quit = true;
+            wake.Set();
+            if (thread != null) thread.Join(3000);
+            thread = null;
             if (engine != null)
             {
                 IMFMediaEngineEx e = engine;
@@ -192,7 +210,7 @@ namespace VivaPaper
                 Marshal.FinalReleaseComObject(e);
             }
             if (gpu != null) { Marshal.FinalReleaseComObject(gpu); gpu = null; }
-            if (device != null) { Marshal.FinalReleaseComObject(device); device = null; }
+            if (screen != null) screen.Trim();
         }
 
         // Media Foundation'ın kendi iş parçacığından gelir
@@ -214,7 +232,7 @@ namespace VivaPaper
                 string why = code == 4 || code == 3
                     ? "Windows bu video biçimini oynatamıyor. MP4 (H.264) sürümünü dene."
                     : "Video açılamadı.";
-                Link.Log(new System.Runtime.InteropServices.COMException("Video hatası " + code + ", 0x" + hr.ToString("X8"), (int)hr));
+                Link.Log(new COMException("Video hatası " + code + ", 0x" + hr.ToString("X8"), (int)hr));
                 if (Failed != null) Failed(why);
                 return;
             }
@@ -226,13 +244,82 @@ namespace VivaPaper
                 Fit();
             }
             if (ev == 1000) Fit();
-            if ((ev == 11 || ev == 14 || ev == 1009) && !shown)
+            if ((ev == 14 || ev == 1009) && thread == null)
             {
-                shown = true;
                 Fit();
-                Window.Show();
-                if (playing) engine.Play();
-                if (Ready != null) Ready();
+                IntPtr raw = Marshal.GetComInterfaceForObject(engine, typeof(IMFMediaEngineEx));
+                Renderer r = screen;
+                redraw = true;
+                thread = new Thread(delegate() { Run(raw, r); }, 256 * 1024) { IsBackground = true, Name = "Video" };
+                thread.Start();
+            }
+        }
+
+        void Run(IntPtr raw, Renderer r)
+        {
+            try { Loop(raw, r); }
+            catch (Exception e)
+            {
+                if (quit) return;
+                Link.Log(e);
+                disp.BeginInvoke(new Action(delegate { if (screen == r && Failed != null) Failed("Video açılamadı."); }));
+            }
+            finally { Marshal.Release(raw); }
+        }
+
+        void Loop(IntPtr raw, Renderer r)
+        {
+            var tick = Com.Fn<TickCall>(raw, 44);
+            var transfer = Com.Fn<TransferCall>(raw, 43);
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            double due = 0, drawn = 0;   // sıradaki karenin beklendiği an, son çizim
+            double step = 1.0 / 30;      // kareler arası süre, videodan öğrenilir
+            long before = -1;
+            bool first = true;
+            while (!quit)
+            {
+                if (!running && !redraw) { wake.WaitOne(); due = 0; continue; }
+                // Kare gelene kadar uyu; boşuna sormak da işlemciyi uyandırır
+                bool rain = running && ScenePlayer.EffectNo(Item) != 0 && step > .045; // yavaş videoda yağmur takılmasın diye kareler arasında da çizilir
+                double left = (rain ? Math.Min(due, drawn + 1 / 30.0) : due) - clock.Elapsed.TotalSeconds;
+                if (left > .001 && !redraw) { r.Sleep(left); continue; }
+                if (rain && clock.Elapsed.TotalSeconds < due - .001) redraw = true;
+
+                long pts;
+                bool fresh = tick(raw, out pts) == 0;
+                Placement p = place;
+                if (p == null || !fresh && !redraw) { r.Sleep(.002); continue; }
+                if (fresh)
+                {
+                    double now = clock.Elapsed.TotalSeconds, gap = (pts - before) / 1e7 / Item.Hiz;
+                    if (before >= 0 && gap > .004 && gap < .2) step = gap;
+                    before = pts;
+                    due = now + step - .002;
+                }
+                redraw = false;
+                r.WaitTurn();
+                if (p.Bars) r.Clear();
+                NormRect src = p.Src;
+                RECT dst = p.Dst;
+                uint black = 0xFF000000;
+                Com.Check(transfer(raw, r.Buffer, ref src, ref dst, ref black));
+                Item look = Item;
+                if (ScenePlayer.EffectNo(look) != 0) r.Overlay(look);
+                drawn = clock.Elapsed.TotalSeconds;
+                int hr = r.PresentNow();
+                if (hr != Renderer.Occluded) Com.Check(hr);
+                if (!first) continue;
+                first = false;
+                disp.BeginInvoke(new Action(delegate
+                {
+                    if (screen != r) return;
+                    shown = true;
+                    Window.Show();
+                    Drive();
+                    if (!ready) { ready = true; if (Ready != null) Ready(); }
+                    redraw = true;
+                    wake.Set();
+                }));
             }
         }
 
@@ -255,38 +342,29 @@ namespace VivaPaper
                 if (k > 1) { int vw = (int)Math.Round(W / k); dst.Left = (W - vw) / 2; dst.Right = dst.Left + vw; }
                 else { int vh = (int)Math.Round(H * k); dst.Top = (H - vh) / 2; dst.Bottom = dst.Top + vh; }
             }
-            uint black = 0xFF000000;
-            try { engine.UpdateVideoStream(ref src, ref dst, ref black); } catch (COMException) { }
+            place = new Placement { Src = src, Dst = dst, Bars = dst.Width < W || dst.Height < H };
+            redraw = true;
+            wake.Set();
+        }
+
+        /// <summary>İstenen durumu motora ve çizim iş parçacığına uygular.</summary>
+        void Drive()
+        {
+            if (engine == null || !shown) return;
+            running = playing;
+            if (playing) engine.Play(); else engine.Pause();
+            wake.Set();
         }
 
         public override double Position { get { return engine == null ? 0 : engine.GetCurrentTime(); } }
-
-        public override void Play()
-        {
-            playing = true;
-            if (engine != null && shown) engine.Play();
-        }
-
-        public override void Pause()
-        {
-            playing = false;
-            if (engine != null && shown) engine.Pause();
-        }
+        public override void Play() { playing = true; Drive(); }
+        public override void Pause() { playing = false; Drive(); }
 
         public override void Update(Item item)
         {
-            bool nowSilent = item.Ses <= 0;
             Item = item;
             if (engine == null) return;
-            if (nowSilent != silent)
-            {
-                startAt = Position;
-                shown = false;
-                Close();
-                Open();
-                return;
-            }
-            if (!silent) engine.SetVolume(item.Ses);
+            if (!silent) engine.SetVolume(item.Ses); // ses açılıp kapanınca Host yeni oynatıcı açar
             engine.SetDefaultPlaybackRate(item.Hiz);
             engine.SetPlaybackRate(item.Hiz);
             Fit();
@@ -294,7 +372,8 @@ namespace VivaPaper
 
         public override void Dispose()
         {
-            Close();
+            Freeze();
+            if (screen != null) { screen.Dispose(); screen = null; }
             if (Window != null) Window.Dispose();
         }
     }

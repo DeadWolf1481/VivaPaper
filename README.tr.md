@@ -23,7 +23,7 @@ Windows 10 ve 11, 64 bit içindir. Şimdiye kadar yalnızca Windows 11'de denend
 - **Kendi dosyaların:** Fotoğraf, GIF ya da videoyu pencereye sürükle.
 - **Bilgisayarı yormaz:** Video ekranından çok büyükse ya da Akıcılık 30 karedeyken 60 kareyse VivaPaper bir kez daha hafif bir kopya hazırlar ve onu oynatır. Senin dosyana dokunmaz.
 - **İndirilenler:** İnen her şey tek yerde. Oradan yeniden seçebilir ya da silebilirsin.
-- Her ekrana ayrı arka plan. Fotoğrafa hareket, kar, yağmur ya da kor ekleme, yoğunluğunu ayarlama.
+- Her ekrana ayrı arka plan. Fotoğraf, GIF ve videolara kar, yağmur ya da kor ekleme, yoğunluğunu ayarlama. Fotoğraflar ayrıca süzülebilir ya da fareyi izleyebilir.
 - İngilizce açılır, dili sağ alttan Türkçe yapabilirsin.
 
 ## Kaldırma
