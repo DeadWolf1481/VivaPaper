@@ -219,7 +219,7 @@ namespace VivaPaper
             foreach (string row in new[] { "Groups", "Chips" }) foreach (RadioButton r in Get<WrapPanel>(row).Children) r.Content = T((string)r.Tag);
             var fps = Get<StackPanel>("FpsBox");
             fps.Children.Clear();
-            Choice(fps, "Tema ve fotoğraflarda akıcılık", cfg.Kare.ToString(), delegate(string v) { cfg.Kare = int.Parse(v); }, "30", "30 kare, hafif", "60", "60 kare");
+            Choice(fps, "Akıcılık", cfg.Kare.ToString(), delegate(string v) { cfg.Kare = int.Parse(v); }, "30", "30 kare, hafif", "60", "60 kare");
         }
 
         /// <summary>Açık olan sekmeyi yeniden kurar.</summary>
@@ -358,7 +358,10 @@ namespace VivaPaper
         void ShowStatus()
         {
             string s;
-            Get<TextBlock>("Status").Text = T(Current == null ? "Hareketli arka plan yok" : status.TryGetValue(monitor, out s) ? s : "Hazırlanıyor");
+            if (Current == null) s = "Hareketli arka plan yok";
+            else if (!status.TryGetValue(monitor, out s)) s = "Hazırlanıyor";
+            int n = s.IndexOf(" %");
+            Get<TextBlock>("Status").Text = n < 0 ? T(s) : F("Video ekranından büyük, hafif kopyası hazırlanıyor: %{0}", s.Substring(n + 2));
         }
 
         // ---------------- Seçili arka planın ayarları ----------------

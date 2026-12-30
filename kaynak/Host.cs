@@ -18,6 +18,8 @@ namespace VivaPaper
             public bool Playing, Worked; // Worked: bu arka plan en az bir kez göründü, yani dosya sağlam
             public int Tries;
             public DateTime RetryAt;
+            public Light.Plan Light; // hazırlanmayı bekleyen hafif kopya
+            public Player Shown { get { return Player ?? Old; } } // kopya hazırlanırken eski arka plan ekranda kalır
         }
 
         readonly DispatcherTimer timer, guard;
@@ -35,10 +37,18 @@ namespace VivaPaper
             timer.Start();
             guard = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
             guard.Tick += delegate { KeepAbove(); };
+            Light.Sweep(cfg);
             Sync();
         }
 
-        public void Apply(Config c) { cfg = c; Sync(); }
+        public void Apply(Config c)
+        {
+            bool removed = c.Kitaplik.Count < cfg.Kitaplik.Count, smooth = c.Kare != cfg.Kare;
+            cfg = c;
+            Sync();
+            if (smooth) foreach (Slot s in slots.Values) if (s.Player is VideoPlayer) Load(s); // 30 karede hafif kopya, 60 karede aslı
+            if (removed) Light.Sweep(cfg);
+        }
         public void SetPaused(bool p) { userPaused = p; Tick(); }
         public void SetLocked(bool l) { locked = l; Tick(); }
         public void DisplayChanged() { Sync(); }
@@ -47,6 +57,7 @@ namespace VivaPaper
         {
             timer.Stop();
             guard.Stop();
+            Light.Stop();
             foreach (Slot s in slots.Values) Unload(s);
             slots.Clear();
         }
@@ -91,8 +102,9 @@ namespace VivaPaper
                 if (!slots.TryGetValue(m.Device, out s)) slots[m.Device] = s = new Slot { Monitor = m };
                 if (s.Item != null && s.Item.Id == item.Id)
                 {
+                    bool sound = s.Item.Ses > 0 != item.Ses > 0; // kopyanın sesi olmayabilir, dosya yeniden seçilsin
                     s.Item = item;
-                    if (s.Player != null) s.Player.Update(item);
+                    if (s.Player != null) { if (sound && item.Tur == "video") Load(s); else s.Player.Update(item); }
                 }
                 else
                 {
@@ -100,7 +112,7 @@ namespace VivaPaper
                     s.Position = 0;
                     s.Worked = false;
                     s.Tries = 0;
-                    if (fullscreenSince == null || s.Player != null) Load(s);
+                    if (fullscreenSince == null || s.Shown != null) Load(s);
                 }
             }
             Tick();
@@ -109,15 +121,31 @@ namespace VivaPaper
         void Load(Slot s)
         {
             // Eski görüntü, yenisi hazır olana kadar ekranda kalır; arada siyah görünmez
-            if (s.Old != null) s.Old.Dispose();
-            s.Old = s.Player;
+            if (s.Player != null)
+            {
+                s.Position = s.Player.Item.Id == s.Item.Id ? s.Player.Position : 0;
+                if (s.Old != null) s.Old.Dispose();
+                s.Old = s.Player;
+            }
             s.Player = null;
+            s.Light = null;
             s.Error = null;
             s.Playing = false;
             try
             {
                 if (s.Item.Tur != "tema" && !File.Exists(s.Item.TamYol)) throw new FileNotFoundException("Dosya bulunamadı. Taşınmış ya da silinmiş olabilir.");
-                Player p = s.Item.Tur == "video" ? (Player)new VideoPlayer(s.Item, s.Monitor, s.Position) : new ScenePlayer(s.Item, s.Monitor, s.Position);
+                string file = s.Item.TamYol;
+                if (s.Item.Tur == "video")
+                {
+                    Light.Plan plan = Light.For(s.Item, MonitorInfo.All(), cfg.Kare);
+                    if (plan != null && Light.Has(plan)) file = plan.Copy;
+                    else if (plan != null && !Light.Failed(plan))
+                    {
+                        s.Light = plan;
+                        if (plan.Must) return; // aslı işlemciyi boğar; kopya bitince yüklenir
+                    }
+                }
+                Player p = s.Item.Tur == "video" ? (Player)new VideoPlayer(s.Item, file, s.Monitor, s.Position) : new ScenePlayer(s.Item, s.Monitor, s.Position);
                 p.Ready = delegate { s.Worked = true; s.Tries = 0; if (s.Old != null) { s.Old.Dispose(); s.Old = null; } };
                 p.Failed = delegate(string why)
                 {
@@ -149,6 +177,7 @@ namespace VivaPaper
             if (s.Player != null) { s.Position = s.Player.Position; s.Player.Dispose(); }
             if (s.Old != null) s.Old.Dispose();
             s.Player = s.Old = null;
+            s.Light = null;
             s.Playing = false;
         }
 
@@ -166,6 +195,10 @@ namespace VivaPaper
             // Kısa alt-tab'larda yalnızca durur; oyun gerçekten açıksa ekran kartı belleğini de geri verir
             bool longGame = game && DateTime.UtcNow - fullscreenSince.Value > TimeSpan.FromSeconds(4);
 
+            // Oyun sırasında ya da pilde kopya yapılmaz; bitince kaldığı yerden değil baştan başlar
+            if (game || battery) Light.Stop();
+            else if (Light.Finished()) foreach (Slot s in slots.Values) if (s.Light != null && (Light.Has(s.Light) || Light.Failed(s.Light))) Load(s);
+
             var status = new Dictionary<string, string>();
             bool playing = false, freed = false;
             foreach (KeyValuePair<string, Slot> kv in slots)
@@ -179,21 +212,23 @@ namespace VivaPaper
                     : null;
 
                 // Oyunun olmadığı ekranda son kare durur; kapatılsa oraya Windows'un kendi resmi gelirdi
-                if (longGame && seen.Full.Contains(kv.Key)) { if (s.Player != null) { Unload(s); freed = true; } }
-                else if (s.Player == null || !s.Player.Alive)
+                if (longGame && seen.Full.Contains(kv.Key)) { if (s.Shown != null) { Unload(s); freed = true; } }
+                else if (s.Shown != null ? !s.Shown.Alive : s.Light == null)
                 {
                     // Oyundan dönüldü, Windows Gezgini yeniden başladı ya da yeniden deneme zamanı geldi
-                    if (s.Player != null) { Unload(s); s.RetryAt = DateTime.MinValue; }
+                    if (s.Shown != null) { Unload(s); s.RetryAt = DateTime.MinValue; }
                     if (DateTime.UtcNow >= s.RetryAt && Native.FindWindow("Progman", null) != IntPtr.Zero) Load(s);
                 }
 
-                if (s.Player != null && s.Playing != (stop == null))
+                if (s.Light != null && !game && !battery) Light.Make(s.Light);
+                bool waiting = s.Player == null && s.Light != null;
+                if (s.Shown != null && s.Playing != (stop == null))
                 {
                     s.Playing = stop == null;
-                    if (s.Playing) s.Player.Play(); else s.Player.Pause();
+                    if (s.Playing) s.Shown.Play(); else s.Shown.Pause();
                 }
                 playing |= s.Playing;
-                status[kv.Key] = s.Error ?? stop ?? (s.Player == null ? "Hazırlanıyor" : "Oynuyor");
+                status[kv.Key] = s.Error ?? (waiting && !game && !battery ? "Hafif kopya hazırlanıyor %" + Light.Percent(s.Light) : stop) ?? (s.Player == null ? "Hazırlanıyor" : "Oynuyor");
             }
             if (freed) Native.GiveBackMemory();
 

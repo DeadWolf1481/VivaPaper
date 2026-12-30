@@ -21,6 +21,7 @@ Windows 10 ve 11, 64 bit içindir. Şimdiye kadar yalnızca Windows 11'de denend
 - **Hareketli videolar:** Kategorilere ayrılmış. Tıklayınca MotionBGs tarayıcında açılır. Videoyu oradan indirince VivaPaper fark eder ve arka plan yapar.
 - **Temalar:** Ekran kartında canlı çizilen 9 özgün tema. İndirme gerektirmez.
 - **Kendi dosyaların:** Fotoğraf, GIF ya da videoyu pencereye sürükle.
+- **Bilgisayarı yormaz:** Video ekranından çok büyükse ya da Akıcılık 30 karedeyken 60 kareyse VivaPaper bir kez daha hafif bir kopya hazırlar ve onu oynatır. Senin dosyana dokunmaz.
 - **İndirilenler:** İnen her şey tek yerde. Oradan yeniden seçebilir ya da silebilirsin.
 - Her ekrana ayrı arka plan. Fotoğrafa hareket, kar, yağmur ya da kor ekleme, yoğunluğunu ayarlama.
 - İngilizce açılır, dili sağ alttan Türkçe yapabilirsin.

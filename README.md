@@ -21,6 +21,7 @@ For 64-bit Windows 10 and 11. So far it has only been tested on Windows 11.
 - **Live videos:** Sorted into categories. Click one and MotionBGs opens in your browser. When you download a video there, VivaPaper notices it and sets it as your wallpaper.
 - **Themes:** 9 original themes drawn live on your graphics card. Nothing to download.
 - **Your own files:** drag a photo, GIF or video into the window.
+- **Light on your PC:** if a video is much larger than your screen, or runs at 60 fps while Smoothness is set to 30, VivaPaper makes a lighter copy once and plays that. Your own file is not touched.
 - **Downloads:** everything you downloaded in one place, to pick again or delete.
 - A different wallpaper on each screen. Add motion, snow, rain or embers to photos and set how heavy they are.
 - Opens in English. You can switch to Turkish at the bottom right.

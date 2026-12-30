@@ -29,7 +29,8 @@ namespace VivaPaper
     public interface IMFAttributes
     {
         void a1(); void a2(); void a3(); void a4(); void a5(); void a6(); void a7(); void a8(); void a9(); void a10();
-        void a11(); void a12(); void a13(); void a14(); void a15(); void a16(); void a17(); void a18(); void a19();
+        void a11(); void a12(); void a13(); void a14(); void a15(); void a16(); void a17(); void a18();
+        void SetUINT32([In] ref Guid key, uint v);
         void SetUINT64([In] ref Guid key, ulong v);
         void a21(); void a22(); void a23(); void a24();
         void SetUnknown([In] ref Guid key, [MarshalAs(UnmanagedType.IUnknown)] object v);
@@ -135,9 +136,12 @@ namespace VivaPaper
         double startAt;
         bool playing, silent, shown;
 
-        public VideoPlayer(Item item, MonitorInfo on, double startAt)
+        readonly string file; // asıl dosya ya da hafif kopyası
+
+        public VideoPlayer(Item item, string file, MonitorInfo on, double startAt)
         {
             Item = item;
+            this.file = file;
             this.startAt = startAt;
             if (!started) { MFStartup(0x00020070, 0); started = true; }
             Window = new DesktopWindow(on.Bounds);
@@ -161,7 +165,7 @@ namespace VivaPaper
             engine.SetAutoPlay(0);
             if (!silent) engine.SetVolume(Item.Ses);
             engine.SetDefaultPlaybackRate(Item.Hiz);
-            engine.SetSource(Item.TamYol);
+            engine.SetSource(file);
             Marshal.ReleaseComObject(factory);
             Marshal.ReleaseComObject(attr);
         }

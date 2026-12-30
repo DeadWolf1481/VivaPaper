@@ -11,7 +11,7 @@ using System.Windows.Threading;
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("VivaPaper")]
 [assembly: AssemblyProduct("VivaPaper")]
-[assembly: AssemblyVersion("0.5.6.0")]
+[assembly: AssemblyVersion("0.5.8.0")]
 
 namespace VivaPaper
 {
@@ -26,6 +26,7 @@ namespace VivaPaper
         [STAThread]
         static void Main(string[] args)
         {
+            if (args.Length == 7 && args[0] == "--hafiflet") { Environment.ExitCode = Light.Run(args); return; }
             bool worker = Array.IndexOf(args, "--gizli") >= 0, first;
             string name = worker ? Link.Worker : Link.Panel;
             bool same = Link.Running(name + Version);
@@ -129,7 +130,11 @@ namespace VivaPaper
             Action leave = delegate
             {
                 ui.Flush();
-                if (cfg.Ekranlar.Count == 0) Link.Signal(Link.Quit); // oynayacak bir şey yok, arka planda da kalma
+                if (cfg.Ekranlar.Count == 0)
+                {
+                    Link.Signal(Link.Quit); // oynayacak bir şey yok, arka planda da kalma
+                    Light.Sweep(cfg);
+                }
                 app.Shutdown();
             };
             win.Closing += delegate(object s, CancelEventArgs e)

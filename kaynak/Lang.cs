@@ -26,7 +26,7 @@ namespace VivaPaper
             // Sağdaki ayarlar
             { "Oyun açılınca dur", "Pause while gaming" }, { "Masaüstü görünmüyorsa dur", "Pause when desktop is hidden" },
             { "Pildeyken dur", "Pause on battery" }, { "Windows açılınca başlat", "Start with Windows" },
-            { "Tema ve fotoğraflarda akıcılık", "Smoothness of themes and photos" }, { "30 kare, hafif", "30 fps, light" }, { "60 kare", "60 fps" },
+            { "Akıcılık", "Smoothness" }, { "30 kare, hafif", "30 fps, light" }, { "60 kare", "60 fps" },
             { "Ekran {0}", "Screen {0}" }, { "Ekran {0}, {1}×{2}", "Screen {0}, {1}×{2}" },
             { "Soldan bir arka plan seç, bu ekranda hemen oynamaya başlasın.", "Pick a wallpaper on the left and it starts playing on this screen." },
             { "Kaynak: {0}", "Source: {0}" },
@@ -36,6 +36,8 @@ namespace VivaPaper
             { "Hareket", "Motion" }, { "Yok", "None" }, { "Süzül", "Drift" }, { "Fareyi izle", "Follow mouse" },
             { "Efekt", "Effect" }, { "Yoğunluk", "Intensity" }, { "Yağmur yoğunluğu", "Rain intensity" }, { "Kar", "Snow" }, { "Yağmur", "Rain" }, { "Kor", "Embers" },
             { "Bu ekrandan kaldır", "Remove from this screen" },
+
+            { "Video ekranından büyük, hafif kopyası hazırlanıyor: %{0}", "This video is larger than your screen. Making a light copy: {0}%" },
 
             // Yeni sürüm haberi
             { "Yeni sürüm çıkınca haber ver", "Tell me about new versions" }, { "Sürüm {0}", "Version {0}" }, { "İndir", "Download" }, { "Sonra", "Later" },
