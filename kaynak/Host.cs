@@ -20,10 +20,14 @@ namespace VivaPaper
             public DateTime RetryAt;
             public bool Engine;      // kendi oynatıcımız bu videoyu açamadı, Windows'unki oynatsın
             public Light.Plan Light; // hazırlanmayı bekleyen hafif kopya
-            public Player Shown { get { return Player ?? Old; } } // kopya hazırlanırken eski arka plan ekranda kalır
+            public Player Shown { get { return Player ?? (Old is StillPlayer ? null : Old); } } // kopya hazırlanırken eski arka plan ekranda kalır
         }
 
         readonly DispatcherTimer timer, guard;
+        readonly DesktopWatch watch;
+        static readonly TimeSpan Calm = TimeSpan.FromMilliseconds(100), Alert = TimeSpan.FromMilliseconds(15);
+        DateTime guardUntil;
+        bool anyPlaying;
         readonly Dictionary<string, Slot> slots = new Dictionary<string, Slot>();
         Config cfg;
         bool userPaused, locked;
@@ -36,8 +40,22 @@ namespace VivaPaper
             timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
             timer.Tick += delegate { Tick(); };
             timer.Start();
-            guard = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
-            guard.Tick += delegate { KeepAbove(); };
+            guard = new DispatcherTimer(DispatcherPriority.Send) { Interval = Calm };
+            guard.Tick += delegate
+            {
+                KeepAbove();
+                if (DateTime.UtcNow < guardUntil) return;
+                if (!anyPlaying) guard.Stop(); else if (guard.Interval != Calm) guard.Interval = Calm;
+            };
+            // Windows masaüstüne resim koyduğunda hemen öne geç; yerleşmesi bir an sürdüğü için kısa süre çok sık bak
+            watch = new DesktopWatch(delegate
+            {
+                KeepAbove();
+                guardUntil = DateTime.UtcNow.AddSeconds(2);
+                if (guard.Interval != Alert) guard.Interval = Alert;
+                guard.Start();
+            });
+            watch.Attach();
             Light.Sweep(cfg);
             Sync();
         }
@@ -58,10 +76,20 @@ namespace VivaPaper
         {
             timer.Stop();
             guard.Stop();
+            watch.Dispose();
             Light.Stop();
             foreach (Slot s in slots.Values) Unload(s);
             slots.Clear();
         }
+
+        /// <summary>Eskisi yenisinin arkasında bir an daha durur; yenisi gerçekten ekrana gelmeden kalkmasın.</summary>
+        static void Retire(Player old)
+        {
+            var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+            t.Tick += delegate { t.Stop(); old.Dispose(); };
+            t.Start();
+        }
+
 
         void KeepAbove()
         {
@@ -160,7 +188,7 @@ namespace VivaPaper
                     quiet.GiveUp = delegate { if (s.Player != quiet) return; quiet.Dispose(); s.Player = null; s.Engine = true; Load(s); Tick(); };
                     p = quiet;
                 }
-                p.Ready = delegate { p.Seen = true; if (s.Player != p) return; s.Worked = true; s.Tries = 0; if (s.Old != null) { s.Old.Dispose(); s.Old = null; } };
+                p.Ready = delegate { p.Seen = true; if (s.Player != p) return; s.Worked = true; s.Tries = 0; if (s.Old != null) { Retire(s.Old); s.Old = null; } };
                 p.Failed = delegate(string why)
                 {
                     if (s.Player != p) return;
@@ -200,6 +228,7 @@ namespace VivaPaper
             List<MonitorInfo> mons = MonitorInfo.All();
             // Ekran uykudan geç dönerse haberi kaçabiliyor; listeyi burada da karşılaştır
             if (Signature(mons) != lastMonitors) { Sync(); return; }
+            watch.Attach();
             KeepAbove();
             Screen seen = Screen.Look(mons);
             bool battery = cfg.PildeDur && Native.OnBattery;
@@ -226,7 +255,16 @@ namespace VivaPaper
                     : null;
 
                 // Oyunun olmadığı ekranda son kare durur; kapatılsa oraya Windows'un kendi resmi gelirdi
-                if (longGame && seen.Full.Contains(kv.Key)) { if (s.Shown != null) { Unload(s); freed = true; } }
+                if (longGame && seen.Full.Contains(kv.Key))
+                {
+                    if (s.Shown != null)
+                    {
+                        Player still = s.Shown.Still();
+                        Unload(s);
+                        s.Old = still;
+                        freed = true;
+                    }
+                }
                 else if (s.Shown != null ? !s.Shown.Alive : s.Light == null)
                 {
                     // Oyundan dönüldü, Windows Gezgini yeniden başladı ya da yeniden deneme zamanı geldi
@@ -246,8 +284,9 @@ namespace VivaPaper
             }
             if (freed) Native.GiveBackMemory();
 
-            // Resim oynarken sık bak: Windows'un yeni resmi bir an bile göze çarpmasın. Dururken yarım saniyede bir yeter
-            guard.IsEnabled = playing;
+            // Haber kaçarsa diye resim oynarken ayrıca saniyede on kez bakılır; dururken yarım saniyede bir yeter
+            anyPlaying = playing;
+            if (playing && !guard.IsEnabled) guard.Start();
 
             string flat = Json.Write(status);
             if (flat == lastStatus) return;

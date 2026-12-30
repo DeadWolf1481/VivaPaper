@@ -140,6 +140,49 @@ namespace VivaPaper
         }
     }
 
+    /// <summary>
+    /// Windows masaüstüne yeni bir katman koyduğu anda haber verir. Slayt gösterisi resim değiştirirken yeni resmi bizimkinin
+    /// önünde yavaşça belirtir; hemen öne geçilirse hiç görünmeden arkada kalır.
+    /// </summary>
+    public class DesktopWatch : IDisposable
+    {
+        delegate void Proc(IntPtr hook, uint what, IntPtr h, int obj, int child, uint thread, uint time);
+        [DllImport("user32.dll")] static extern IntPtr SetWinEventHook(uint first, uint last, IntPtr module, Proc p, uint process, uint thread, uint flags);
+        [DllImport("user32.dll")] static extern bool UnhookWinEvent(IntPtr hook);
+        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint process);
+
+        readonly Proc proc;
+        readonly Action changed;
+        IntPtr hook, progman;
+
+        public DesktopWatch(Action changed) { this.changed = changed; proc = On; }
+
+        /// <summary>Windows Gezgini yeniden başladıysa yenisine bağlanır.</summary>
+        public void Attach()
+        {
+            IntPtr now = Native.FindWindow("Progman", null);
+            if (now == progman) return;
+            Dispose();
+            progman = now;
+            if (now == IntPtr.Zero) return;
+            uint process, thread = GetWindowThreadProcessId(now, out process);
+            hook = SetWinEventHook(0x8000, 0x8004, IntPtr.Zero, proc, process, thread, 0); // oluştu, yok oldu, göründü, gizlendi, sırası değişti
+        }
+
+        void On(IntPtr h0, uint what, IntPtr h, int obj, int child, uint thread, uint time)
+        {
+            if (obj != 0 || h == IntPtr.Zero || what == 0x8001 || what == 0x8003) return; // simgeler vb. ilgilendirmiyor
+            string c = Native.ClassOf(h);
+            if (c == "WorkerW" || c == "Progman") changed();
+        }
+
+        public void Dispose()
+        {
+            if (hook != IntPtr.Zero) UnhookWinEvent(hook);
+            hook = progman = IntPtr.Zero;
+        }
+    }
+
     /// <summary>Masaüstü simgelerinin arkasında, bir ekranı tam kaplayan yerel pencere.</summary>
     public class DesktopWindow : IDisposable
     {
@@ -215,6 +258,39 @@ namespace VivaPaper
         }
 
         public void Show() { Native.ShowWindow(Handle, 8); }
+
+        [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
+        [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
+        [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
+        [DllImport("user32.dll")] static extern bool UpdateWindow(IntPtr h);
+        [DllImport("gdi32.dll")] static extern bool BitBlt(IntPtr to, int x, int y, int w, int h, IntPtr from, int fx, int fy, uint op);
+        [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
+        [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleBitmap(IntPtr dc, int w, int h);
+        [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc, IntPtr o);
+        [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
+        [DllImport("gdi32.dll")] static extern uint GetPixel(IntPtr dc, int x, int y);
+
+        /// <summary>O an görünen karenin resmini taşıyan, aynı yerde duran yeni bir pencere açar. Resim alınamazsa null.</summary>
+        public DesktopWindow Snapshot()
+        {
+            IntPtr screen = GetDC(IntPtr.Zero), dc = CreateCompatibleDC(screen), bmp = CreateCompatibleBitmap(screen, Bounds.Width, Bounds.Height), was = SelectObject(dc, bmp);
+            try
+            {
+                if (!PrintWindow(Handle, dc, 2)) return null; // 2: ekran kartıyla çizilen içerik de gelsin
+                bool any = false;
+                for (int i = 0; i < 400 && !any; i++) any = GetPixel(dc, (i % 20 * 2 + 1) * Bounds.Width / 40, (i / 20 * 2 + 1) * Bounds.Height / 40) != 0;
+                if (!any) return null; // simsiyah geldiyse kare alınamamış demektir
+                var w = new DesktopWindow(Bounds);
+                w.Show();
+                UpdateWindow(w.Handle); // siyah zemin şimdi boyansın, resmin üstüne sonradan gelmesin
+                IntPtr to = GetDC(w.Handle);
+                BitBlt(to, 0, 0, Bounds.Width, Bounds.Height, dc, 0, 0, 0x00CC0020); // Windows bunu saklar, yeniden çizmek gerekmez
+                ReleaseDC(w.Handle, to);
+                return w;
+            }
+            catch (InvalidOperationException) { return null; } // masaüstü o an yok
+            finally { SelectObject(dc, was); Native.DeleteObject(bmp); DeleteDC(dc); ReleaseDC(IntPtr.Zero, screen); }
+        }
 
         /// <summary>
         /// Windows kendi resmini değiştirince (slayt gösterisi, Spotlight, tema) resim katmanını bizim üstümüze koyar ve

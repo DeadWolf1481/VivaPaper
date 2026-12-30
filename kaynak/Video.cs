@@ -22,7 +22,27 @@ namespace VivaPaper
         public virtual void Freeze() { }
         /// <summary>İlk karesi ekrana geldi mi?</summary>
         public bool Seen;
+        /// <summary>Son karenin resmi; oynatıcı kapanınca yerinde durur. Alınamazsa null.</summary>
+        public Player Still()
+        {
+            DesktopWindow w = Alive ? Window.Snapshot() : null;
+            return w == null ? null : new StillPlayer(Item, w);
+        }
         public abstract void Dispose();
+    }
+
+    /// <summary>
+    /// Oyun sürerken kapatılan arka planın yerini tutan resim. Oyundan çıkınca arka plan yeniden açılana kadar Windows'un kendi
+    /// resmi görünmesin diye var; ekran kartını kullanmaz, bizde bellek de tutmaz.
+    /// </summary>
+    public class StillPlayer : Player
+    {
+        public StillPlayer(Item item, DesktopWindow w) { Item = item; Window = w; Seen = true; }
+        public override double Position { get { return 0; } }
+        public override void Play() { }
+        public override void Pause() { }
+        public override void Update(Item item) { }
+        public override void Dispose() { Window.Dispose(); }
     }
 
     // ---- Windows Media Foundation arayüzleri (kullanılmayan yöntemler yalnızca sırayı korumak için) ----
